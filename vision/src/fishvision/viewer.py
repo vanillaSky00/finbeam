@@ -1,0 +1,101 @@
+"""Draw fish boxes, track trails, positions and warnings onto a frame.
+
+Kept apart from detection so a web frontend can replace it later.
+"""
+
+from collections import deque
+
+import cv2
+import numpy as np
+
+from fishvision.fish_position import LocatedFish
+
+Bgr = tuple[int, int, int]
+
+FONT = cv2.FONT_HERSHEY_SIMPLEX
+BOX_COLOR = (80, 200, 120)  # BGR green
+TRAIL_COLOR = (255, 200, 60)  # BGR light blue
+WARNING_COLOR = (0, 190, 255)  # BGR amber
+TEXT_COLOR = (255, 255, 255)
+BACKING_COLOR = (0, 0, 0)
+FONT_SCALE = 0.5
+FONT_THICKNESS = 1
+TEXT_PADDING_PX = 4
+LINE_HEIGHT_PX = 22
+
+
+class Trails:
+    """The last few centre points of each fish that is still in view."""
+
+    def __init__(self, max_points: int):
+        self._max_points = max_points
+        self._points: dict[int, deque[tuple[int, int]]] = {}
+
+    def update(self, located: list[LocatedFish]) -> None:
+        in_view = {item.fish.track_id for item in located}
+        for track_id in list(self._points):
+            if track_id not in in_view:
+                del self._points[track_id]
+        for item in located:
+            center_x, center_y = item.fish.box.center
+            points = self._points.setdefault(item.fish.track_id, deque(maxlen=self._max_points))
+            points.append((int(center_x), int(center_y)))
+
+    def points(self, track_id: int) -> list[tuple[int, int]]:
+        return list(self._points.get(track_id, ()))
+
+
+class Viewer:
+    def __init__(self, trail_frames: int, warnings: list[str]):
+        self._trails = Trails(trail_frames)
+        self._warnings = warnings
+
+    def render(self, frame: np.ndarray, located: list[LocatedFish], fps: float) -> np.ndarray:
+        """Return a copy of the frame with everything drawn on it."""
+        canvas = frame.copy()
+        self._trails.update(located)
+        for item in located:
+            self._draw_trail(canvas, item.fish.track_id)
+            _draw_fish(canvas, item)
+        _draw_lines(canvas, self._warnings, WARNING_COLOR)
+        _draw_footer(canvas, f"{fps:4.1f} FPS   fish {len(located)}   press Q to quit")
+        return canvas
+
+    def _draw_trail(self, canvas: np.ndarray, track_id: int) -> None:
+        points = self._trails.points(track_id)
+        if len(points) > 1:
+            cv2.polylines(canvas, [np.array(points, np.int32)], False, TRAIL_COLOR, 2, cv2.LINE_AA)
+
+
+def _draw_fish(canvas: np.ndarray, item: LocatedFish) -> None:
+    box, position = item.fish.box, item.position
+    top_left = (int(box.left), int(box.top))
+    cv2.rectangle(canvas, top_left, (int(box.right), int(box.bottom)), BOX_COLOR, 2)
+    label = (
+        f"#{item.fish.track_id}  x {position.x_cm:.1f}  y {position.y_cm:.1f}  "
+        f"z {position.z_cm:.1f} cm"
+    )
+    _put_text(canvas, label, (top_left[0], max(top_left[1] - 8, 16)), BOX_COLOR)
+
+
+def _draw_lines(canvas: np.ndarray, lines: list[str], color: Bgr) -> None:
+    for row, line in enumerate(lines, start=1):
+        _put_text(canvas, line, (10, row * LINE_HEIGHT_PX), color)
+
+
+def _draw_footer(canvas: np.ndarray, text: str) -> None:
+    _put_text(canvas, text, (10, canvas.shape[0] - 10), TEXT_COLOR)
+
+
+def _put_text(canvas: np.ndarray, text: str, origin: tuple[int, int], color: Bgr) -> None:
+    """Text on a dark backing, so it stays readable over bright water or glare."""
+    (width, height), baseline = cv2.getTextSize(text, FONT, FONT_SCALE, FONT_THICKNESS)
+    x, y = origin
+    cv2.rectangle(
+        canvas,
+        (x - TEXT_PADDING_PX, y - height - TEXT_PADDING_PX),
+        (x + width + TEXT_PADDING_PX, y + baseline + TEXT_PADDING_PX),
+        BACKING_COLOR,
+        cv2.FILLED,
+    )
+    cv2.putText(canvas, text, origin, FONT, FONT_SCALE, color, FONT_THICKNESS, cv2.LINE_AA)

@@ -36,6 +36,8 @@ finbeam/
 │   ├── src/fishvision/
 │   │   ├── main.py              main loop
 │   │   ├── detect_fish.py       fish model + tracking
+│   │   ├── fish_position.py     pixel box → x, y, z in cm
+│   │   ├── viewer.py            draws boxes, IDs, trails, positions
 │   │   ├── detect_parasite.py   dark-blob check + 5-of-10 rule
 │   │   ├── camera_to_laser.py   pixel → (pan, tilt), calibration
 │   │   ├── link.py              serial messages to the PIC
@@ -50,17 +52,31 @@ Requires [uv](https://docs.astral.sh/uv/) and a camera.
 
 ```bash
 cd vision
-uv sync                    # install dependencies
-uv run fish-calibrate      # once per setup: maps camera pixels to laser angles
-uv run fish-detect         # run live
-uv run pytest              # run tests
+uv sync                                  # install dependencies
+uv run fish-detect                       # live: Mac camera, fish boxes, IDs, trails, x/y/z
+uv run fish-detect --source tank.mp4     # a recorded video instead of the camera
+uv run pytest                            # fast tests
+uv run pytest -m slow                    # end-to-end test with the real model
 ```
 
-**Calibrate again** whenever the camera or laser moves. Calibrate against a card held *in the water* at fish depth, because water and glass bend light.
+The first run downloads `yolov8n-oiv7.pt` (7 MB). On macOS, allow camera access for your terminal app in **System Settings > Privacy & Security > Camera**. Press **Q** to quit.
+
+Each fish shows its position in cm relative to the camera: **x** to the right, **y** up, **z** away from the lens. See [docs/architecture.md](docs/architecture.md#fish-position).
+
+`uv run fish-calibrate` (camera to laser) is not built yet.
 
 ## Settings
 
-> TODO: list the main `vision/config.yaml` settings once the vision code is written.
+All in `vision/config.yaml`, with a comment on each line.
+
+| Setting | What it does |
+|---|---|
+| `camera.source` | `0` for the built-in Mac camera, or a video file path |
+| `camera.horizontal_fov_deg` | Your lens's field of view. Empty: assume 70°, and the viewer warns *lens not calibrated* |
+| `fish.classes` | Model classes to keep (`Fish`, `Goldfish`) |
+| `fish.confidence` | Ignore detections below this |
+| `depth` | How z is found: `fixed` distance or `apparent_size` with your fish's real length. Empty: assume a 5 cm fish, and the viewer warns *z not configured* |
+| `view.trail_frames` | How many past positions each trail shows |
 
 ## Talking to the PIC
 

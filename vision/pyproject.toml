@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Laptop side of finbeam: find parasites on fish and aim the laser."
 requires-python = ">=3.13"
 dependencies = [
+    "lap>=0.5.12",
     "opencv-python>=5.1.0.95",
     "pyserial>=3.5",
     "pyyaml>=6.0.4",
@@ -16,6 +17,10 @@ fish-calibrate = "fishvision.camera_to_laser:calibrate"
 
 [dependency-groups]
 dev = ["pytest"]
+
+[tool.pytest.ini_options]
+markers = ["slow: loads the real YOLO model (a few seconds); run with -m slow"]
+addopts = "-m 'not slow'"
 
 [build-system]
 requires = ["uv_build>=0.11.3,<0.12.0"]
