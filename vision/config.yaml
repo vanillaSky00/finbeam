@@ -1,0 +1,9 @@
+# All settings. fish-calibrate writes the calibration section at the bottom.
+
+camera: {}
+fish: {}
+parasite: {}
+serial: {}
+
+# --- written by fish-calibrate ---
+calibration: {}
