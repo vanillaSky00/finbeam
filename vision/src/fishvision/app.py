@@ -2,9 +2,9 @@
 
     uv run fish-ui          # opens http://127.0.0.1:7860 in the browser
 
-Three tabs (camera, video, photo) share one set of controls (confidence, which fish to aim at, how z is worked
-out). Each shows the picture with boxes and a red crosshair on the target, plus a table
-of every fish's position.
+The real tank holds one fish, so the panel shows one target: the most confident box.
+Three sources (camera, video, photo) share one feed, one x/y/z readout and one set of
+controls (model, confidence, how z is worked out).
 """
 
 import time
@@ -16,7 +16,7 @@ import gradio as gr
 import numpy as np
 
 from fishvision.config import FishSettings, load_settings
-from fishvision.detect_fish import FishDetector, TrackedFish
+from fishvision.detect_fish import FishDetector
 from fishvision.fish_position import (
     DEFAULT_HORIZONTAL_FOV_DEG,
     ApparentSizeDepth,
@@ -27,23 +27,9 @@ from fishvision.fish_position import (
     locate,
 )
 from fishvision.main import CAMERA_BACKEND, FpsMeter
-from fishvision.target import TargetRule, aim_point, choose_target, draw_crosshair
+from fishvision.target import aim_point, choose_target, draw_crosshair
 from fishvision.viewer import Viewer
 
-TABLE_HEADERS = [
-    "編號",
-    "信心度",
-    "畫面位置 (px)",
-    "x (cm)",
-    "y (cm)",
-    "z (cm)",
-    "目標",
-]
-TARGET_RULES = {
-    "最有把握的魚": TargetRule.MOST_CONFIDENT,
-    "最靠近畫面中央的魚": TargetRule.NEAREST_CENTER,
-    "看起來最大的魚": TargetRule.BIGGEST,
-}
 DEPTH_FIXED = "固定距離（魚都差不多遠）"
 DEPTH_SIZE = "用魚的大小估（越小越遠）"
 VIDEO_MAX_FPS = 15
@@ -89,7 +75,6 @@ FOOTER_HINT = "red crosshair = target"
 class Controls:
     model: str
     confidence: float
-    target_rule: TargetRule
     depth: DepthEstimator
     fov_deg: float
 
@@ -111,7 +96,7 @@ class Analyzer:
         self._meter = FpsMeter()
 
     def analyze(self, rgb: np.ndarray, controls: Controls, still: bool):
-        """rgb frame in, (annotated rgb, table rows, target text) out."""
+        """rgb frame in, (annotated rgb, target readout html) out."""
         frame = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
         self._use_model(controls.model)
         self._detector.confidence = controls.confidence
@@ -121,14 +106,14 @@ class Analyzer:
         located = [
             LocatedFish(fish, locate(fish.box, lens, controls.depth)) for fish in found
         ]
-        target = choose_target(located, (width, height), controls.target_rule)
+        target = choose_target(located)
 
         fps = 0.0 if still else self._meter.tick()
         canvas = self._viewer.render(frame, located, fps, FOOTER_HINT)
         if target is not None:
             draw_crosshair(canvas, aim_point(target))
         annotated = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
-        return annotated, _table(located, target), _target_html(target)
+        return annotated, _target_html(target, len(located))
 
     def _use_model(self, model: str) -> None:
         if model != self._fish_settings.model:
@@ -169,26 +154,7 @@ def play(
         capture.release()
 
 
-def _table(located: list[LocatedFish], target: LocatedFish | None) -> list[list]:
-    return [_row(item, item is target) for item in located]
-
-
-def _row(item: LocatedFish, is_target: bool) -> list:
-    fish: TrackedFish = item.fish
-    center_x, center_y = fish.box.center
-    position = item.position
-    return [
-        f"#{fish.track_id}",
-        f"{fish.confidence:.2f}",
-        f"({center_x:.0f}, {center_y:.0f})",
-        f"{position.x_cm:.1f}",
-        f"{position.y_cm:.1f}",
-        f"{position.z_cm:.1f}",
-        "◎" if is_target else "",
-    ]
-
-
-def _target_html(target: LocatedFish | None) -> str:
+def _target_html(target: LocatedFish | None, boxes: int) -> str:
     if target is None:
         return (
             '<div class="readout readout--empty"><p class="readout-title">沒有目標</p>'
@@ -210,15 +176,25 @@ def _target_html(target: LocatedFish | None) -> str:
         '<div class="readout">'
         f'<p class="readout-title">瞄準 #{target.fish.track_id}</p>'
         f'<div class="axes">{axes}</div>'
-        f'<p class="readout-note">畫面座標 ({x}, {y}) px</p>'
+        f'<p class="readout-note">畫面座標 ({x}, {y}) px，信心度 {target.fish.confidence:.2f}</p>'
+        f"{_extra_boxes_warning(boxes)}"
         "</div>"
+    )
+
+
+def _extra_boxes_warning(boxes: int) -> str:
+    """The tank holds one fish, so more than one box means a false detection."""
+    if boxes <= 1:
+        return ""
+    return (
+        f'<p class="readout-warning">框到 {boxes} 個，但魚缸只有一隻，'
+        "其他的應該是誤判。可以把信心度調高一點。</p>"
     )
 
 
 def _controls(
     model_label,
     confidence,
-    rule_label,
     depth_mode,
     distance_cm,
     fish_length_cm,
@@ -231,7 +207,6 @@ def _controls(
     return Controls(
         model=MODELS[model_label],
         confidence=float(confidence),
-        target_rule=TARGET_RULES[rule_label],
         depth=depth,
         fov_deg=float(fov_deg),
     )
@@ -310,9 +285,6 @@ def build_ui() -> gr.Blocks:
                     label="信心度門檻",
                     info="調低比較容易框到魚，但也比較容易框錯",
                 )
-                rule = gr.Radio(
-                    list(TARGET_RULES), value="最有把握的魚", label="瞄準哪一隻"
-                )
                 model = gr.Dropdown(
                     list(MODELS),
                     value=_model_label(settings.fish.model),
@@ -361,22 +333,15 @@ def build_ui() -> gr.Blocks:
                         info="一般筆電內建鏡頭大約 70 度",
                     )
 
-        table = gr.Dataframe(
-            headers=TABLE_HEADERS,
-            label="畫面裡的每一隻魚",
-            interactive=False,
-            elem_classes="fish-table",
-        )
         gr.HTML(
             '<p class="footnote">目前瞄準點是魚框的中心，寄生蟲偵測做好後會改成對準貼紙。'
             "x、y、z 用針孔相機模型估算，沒算進玻璃和水的折射。</p>"
         )
 
-        outputs = [frame, table, target]
+        outputs = [frame, target]
         control_inputs = [
             model,
             confidence,
-            rule,
             depth_mode,
             distance,
             fish_length,
@@ -398,7 +363,7 @@ def build_ui() -> gr.Blocks:
 
         def run_photo(image, *raw):
             if image is None or not live.photo_tab_open:
-                return gr.skip(), gr.skip(), gr.skip()
+                return gr.skip(), gr.skip()
             return photo.analyze(image, _controls(*raw), still=True)
 
         camera_run = cam_start.click(

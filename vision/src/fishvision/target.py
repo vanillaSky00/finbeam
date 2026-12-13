@@ -1,9 +1,8 @@
-"""Pick which fish the laser should aim at, and draw that aim point.
+"""Pick the fish the laser should aim at, and draw that aim point.
 
-Until parasite detection exists, the aim point is the centre of the chosen fish's box.
+The tank holds one fish, so any extra box is a false detection: aim at the most
+confident one. Until parasite detection exists, the aim point is the box centre.
 """
-
-from enum import Enum
 
 import cv2
 import numpy as np
@@ -15,27 +14,9 @@ CROSSHAIR_RADIUS_PX = 14
 CROSSHAIR_ARM_PX = 24
 
 
-class TargetRule(Enum):
-    MOST_CONFIDENT = "most_confident"
-    NEAREST_CENTER = "nearest_center"
-    BIGGEST = "biggest"
-
-
-def choose_target(
-    located: list[LocatedFish], frame_size: tuple[int, int], rule: TargetRule
-) -> LocatedFish | None:
-    """frame_size is (width, height). Returns None when there is no fish."""
-    if not located:
-        return None
-    if rule is TargetRule.MOST_CONFIDENT:
-        return max(located, key=lambda item: item.fish.confidence)
-    if rule is TargetRule.BIGGEST:
-        return max(located, key=lambda item: _area(item))
-    width, height = frame_size
-    return min(
-        located,
-        key=lambda item: _distance_sq(item.fish.box.center, (width / 2, height / 2)),
-    )
+def choose_target(located: list[LocatedFish]) -> LocatedFish | None:
+    """The most confident fish, or None when there is no fish."""
+    return max(located, key=lambda item: item.fish.confidence, default=None)
 
 
 def aim_point(target: LocatedFish) -> tuple[int, int]:
@@ -52,12 +33,3 @@ def draw_crosshair(canvas: np.ndarray, point: tuple[int, int]) -> None:
     cv2.line(
         canvas, (x, y - CROSSHAIR_ARM_PX), (x, y + CROSSHAIR_ARM_PX), TARGET_COLOR, 2
     )
-
-
-def _area(item: LocatedFish) -> float:
-    box = item.fish.box
-    return (box.right - box.left) * (box.bottom - box.top)
-
-
-def _distance_sq(a: tuple[float, float], b: tuple[float, float]) -> float:
-    return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2

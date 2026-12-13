@@ -2,9 +2,8 @@ import numpy as np
 
 from fishvision.detect_fish import Box, TrackedFish
 from fishvision.fish_position import LocatedFish, Position
-from fishvision.target import TargetRule, aim_point, choose_target, draw_crosshair
+from fishvision.target import aim_point, choose_target, draw_crosshair
 
-FRAME_SIZE = (200, 100)
 ORIGIN = Position(0.0, 0.0, 30.0)
 
 
@@ -17,28 +16,11 @@ BIG_UNSURE_MIDDLE = fish(2, Box(80, 30, 120, 70), 0.4)
 
 
 def test_no_fish_means_no_target():
-    assert choose_target([], FRAME_SIZE, TargetRule.MOST_CONFIDENT) is None
+    assert choose_target([]) is None
 
 
-def test_most_confident_rule():
-    pick = choose_target(
-        [SMALL_SURE_CORNER, BIG_UNSURE_MIDDLE], FRAME_SIZE, TargetRule.MOST_CONFIDENT
-    )
-    assert pick is SMALL_SURE_CORNER
-
-
-def test_nearest_center_rule():
-    pick = choose_target(
-        [SMALL_SURE_CORNER, BIG_UNSURE_MIDDLE], FRAME_SIZE, TargetRule.NEAREST_CENTER
-    )
-    assert pick is BIG_UNSURE_MIDDLE
-
-
-def test_biggest_rule():
-    pick = choose_target(
-        [SMALL_SURE_CORNER, BIG_UNSURE_MIDDLE], FRAME_SIZE, TargetRule.BIGGEST
-    )
-    assert pick is BIG_UNSURE_MIDDLE
+def test_extra_box_loses_to_the_most_confident_fish():
+    assert choose_target([BIG_UNSURE_MIDDLE, SMALL_SURE_CORNER]) is SMALL_SURE_CORNER
 
 
 def test_aim_point_is_box_center():

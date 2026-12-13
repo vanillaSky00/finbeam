@@ -35,7 +35,9 @@ def test_trail_is_dropped_when_fish_leaves_view():
 
 def test_render_leaves_input_frame_untouched():
     frame = np.zeros((120, 160, 3), np.uint8)
-    Viewer(trail_frames=5, warnings=["z not configured"]).render(frame, [located(1, 80)], 9.5)
+    Viewer(trail_frames=5, warnings=["z not configured"]).render(
+        frame, [located(1, 80)], 9.5
+    )
     assert not frame.any()
 
 

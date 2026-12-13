@@ -71,10 +71,12 @@
 .axis-unit { color: var(--ink-soft); font-size: 0.85rem; }
 .readout .readout-note { font-size: 0.85rem; }
 
-.fish-table thead th { background: var(--sand) !important; color: var(--ink) !important; }
-.fish-table table, .fish-table td, .fish-table th, .fish-table span {
-  font-family: inherit !important;
-  font-variant-numeric: tabular-nums;
+.readout .readout-warning {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sand);
+  color: var(--laser);
+  font-size: 0.9rem;
 }
 
 .footnote { color: var(--ink-soft); font-size: 0.85rem; margin: 0 4px 12px; }

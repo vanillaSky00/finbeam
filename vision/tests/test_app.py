@@ -28,7 +28,7 @@ class FakeAnalyzer:
 
     def analyze(self, rgb, controls, still):
         self.confidences.append(controls.confidence)
-        return rgb, [], ""
+        return rgb, ""
 
 
 def live_controls(confidence: float) -> LiveControls:
@@ -36,7 +36,6 @@ def live_controls(confidence: float) -> LiveControls:
     live.set(
         "s（建議，速度和準度平衡）",
         confidence,
-        "最有把握的魚",
         "固定距離（魚都差不多遠）",
         40,
         5,
