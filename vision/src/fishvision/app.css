@@ -12,6 +12,9 @@
 
 .gradio-container {
   max-width: 1360px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  width: 100% !important;
   font-feature-settings: "tnum" 1;
 }
 

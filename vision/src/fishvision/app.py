@@ -45,6 +45,15 @@ CAMERA_HINT_ZH = (
 )
 WAITING_TEXT = "選一個來源開始：鏡頭按「開始」，或放一段測試影片、一張測試照片。"
 STYLE_PATH = Path(__file__).with_name("app.css")
+# The palette is designed for light mode; without this, a browser set to dark mode
+# makes Gradio switch to dark colours and the title becomes unreadable.
+FORCE_LIGHT_MODE = """<script>
+const url = new URL(window.location.href);
+if (url.searchParams.get("__theme") !== "light") {
+  url.searchParams.set("__theme", "light");
+  window.location.replace(url.href);
+}
+</script>"""
 THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.teal,
     neutral_hue=gr.themes.colors.slate,
@@ -400,4 +409,6 @@ def _model_label(model_file: str) -> str:
 
 
 def main() -> None:
-    build_ui().launch(inbrowser=True, theme=THEME, css_paths=[STYLE_PATH])
+    build_ui().launch(
+        inbrowser=True, theme=THEME, css_paths=[STYLE_PATH], head=FORCE_LIGHT_MODE
+    )
