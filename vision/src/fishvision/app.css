@@ -1,0 +1,91 @@
+/* finbeam control panel. Palette: tank glass, deep water, substrate sand, laser red. */
+:root {
+  --paper: #eef2f0;
+  --ink: #13313a;
+  --ink-soft: #4d6870;
+  --water: #2b6f77;
+  --water-deep: #1d555c;
+  --sand: #e4dccb;
+  --laser: #d7322a;
+  --glass: #ffffff;
+}
+
+.gradio-container {
+  max-width: 1360px !important;
+  font-feature-settings: "tnum" 1;
+}
+
+.masthead { padding: 8px 4px 0; }
+.brand {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.lede { margin: 4px 0 0; color: var(--ink-soft); font-size: 1rem; }
+
+/* The camera feed is the page: framed like the tank wall. */
+.feed {
+  border: 2px solid var(--ink) !important;
+  border-radius: 6px !important;
+  background: var(--ink) !important;
+}
+
+.panel { gap: 14px !important; }
+
+/* Target readout: the numbers the laser will use, with a laser-red rule. */
+.readout {
+  border-left: 4px solid var(--laser);
+  background: var(--glass);
+  padding: 14px 16px 12px;
+  border-radius: 0 6px 6px 0;
+}
+.readout--empty { border-left-color: var(--sand); }
+.readout p { margin: 0; color: var(--ink-soft); line-height: 1.6; }
+.readout .readout-title {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin-bottom: 8px;
+}
+.readout--empty .readout-title { margin-bottom: 4px; }
+.axes { display: grid; gap: 2px; margin-bottom: 8px; }
+.axis {
+  display: grid;
+  grid-template-columns: 1.2em auto auto 1fr;
+  align-items: baseline;
+  column-gap: 6px;
+}
+.axis-name { color: var(--laser); font-weight: 700; font-size: 1.05rem; }
+.axis-meaning { color: var(--ink-soft); font-size: 0.85rem; }
+.axis-value {
+  color: var(--ink);
+  font-size: 1.9rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 3.4em;
+}
+.axis-unit { color: var(--ink-soft); font-size: 0.85rem; }
+.readout .readout-note { font-size: 0.85rem; }
+
+.fish-table thead th { background: var(--sand) !important; color: var(--ink) !important; }
+.fish-table table, .fish-table td, .fish-table th, .fish-table span {
+  font-family: inherit !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.footnote { color: var(--ink-soft); font-size: 0.85rem; margin: 0 4px 12px; }
+
+@media (max-width: 900px) {
+  .brand { font-size: 1.5rem; }
+  .axis-value { font-size: 1.5rem; }
+}
+
+.actions { gap: 10px !important; }
+.actions button { min-height: 44px; }
+
+/* Gradio's own footer links are not useful here. */
+footer { display: none !important; }
