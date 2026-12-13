@@ -1,7 +1,7 @@
 # All settings. fish-calibrate writes the calibration section at the bottom.
 
 camera:
-  source: 0                    # 0 = built-in Mac camera, 1 = USB camera, or a video file path
+  source: 0                    # 0 = built-in laptop camera, 1 = USB camera, or a video file path
   # Lens field of view, used to turn pixels into cm. Empty = assume 70 deg
   # (a typical laptop camera); the viewer then shows "lens not calibrated".
   horizontal_fov_deg:

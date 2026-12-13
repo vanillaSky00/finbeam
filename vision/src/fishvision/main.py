@@ -1,10 +1,11 @@
 """Main loop: camera -> fish -> real-world position -> viewer.
 
-    uv run fish-detect                      # camera from config.yaml
-    uv run fish-detect --source tank.mp4    # a recorded video instead
+uv run fish-detect                      # camera from config.yaml
+uv run fish-detect --source tank.mp4    # a recorded video instead
 """
 
 import argparse
+import sys
 import time
 
 import cv2
@@ -26,9 +27,12 @@ WINDOW_TITLE = "finbeam: fish positions"
 QUIT_KEY = ord("q")
 FPS_SMOOTHING = 0.1
 CAMERA_PERMISSION_HINT = (
-    "On macOS, allow camera access for your terminal app in "
-    "System Settings > Privacy & Security > Camera, then run again."
+    "Check that no other app (Teams, Zoom, browser) is using the camera, then allow camera "
+    "access: Windows: Settings > Privacy & security > Camera > let desktop apps access "
+    "your camera. macOS: System Settings > Privacy & Security > Camera > your terminal app."
 )
+# DirectShow opens webcams much faster on Windows than the default backend.
+CAMERA_BACKEND = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
 
 
 class Pipeline:
@@ -49,7 +53,9 @@ class Pipeline:
             for fish in self._detector.track(frame)
         ]
 
-    def render(self, frame: np.ndarray, located: list[LocatedFish], fps: float) -> np.ndarray:
+    def render(
+        self, frame: np.ndarray, located: list[LocatedFish], fps: float
+    ) -> np.ndarray:
         return self._viewer.render(frame, located, fps)
 
     def _lens_for(self, frame: np.ndarray) -> Lens:
@@ -99,7 +105,9 @@ def _run(capture: cv2.VideoCapture, pipeline: Pipeline, meter: FpsMeter) -> None
 
 
 def _parse_source(default: int | str) -> int | str:
-    parser = argparse.ArgumentParser(description="Show live fish positions from a camera.")
+    parser = argparse.ArgumentParser(
+        description="Show live fish positions from a camera."
+    )
     parser.add_argument(
         "--source", default=default, help="camera index (0 = built-in) or video file"
     )
@@ -108,8 +116,16 @@ def _parse_source(default: int | str) -> int | str:
 
 
 def _open_capture(source: int | str) -> cv2.VideoCapture:
-    capture = cv2.VideoCapture(source)
+    capture = (
+        cv2.VideoCapture(source, CAMERA_BACKEND)
+        if isinstance(source, int)
+        else cv2.VideoCapture(source)
+    )
     if not capture.isOpened():
-        hint = CAMERA_PERMISSION_HINT if isinstance(source, int) else "Check the file path."
+        hint = (
+            CAMERA_PERMISSION_HINT
+            if isinstance(source, int)
+            else "Check the file path."
+        )
         raise SystemExit(f"Cannot open video source {source!r}. {hint}")
     return capture

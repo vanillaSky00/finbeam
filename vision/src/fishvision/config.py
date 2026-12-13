@@ -80,7 +80,9 @@ def _depth_settings(raw: dict | None) -> DepthSettings | None:
     method = _depth_method(raw.get("method"))
     required = "distance_cm" if method is DepthMethod.FIXED else "fish_length_cm"
     if raw.get(required) is None:
-        raise ValueError(f"depth method '{method.value}' needs depth.{required} in config.yaml")
+        raise ValueError(
+            f"depth method '{method.value}' needs depth.{required} in config.yaml"
+        )
     return DepthSettings(
         method=method,
         distance_cm=raw.get("distance_cm"),

@@ -38,7 +38,9 @@ class Trails:
                 del self._points[track_id]
         for item in located:
             center_x, center_y = item.fish.box.center
-            points = self._points.setdefault(item.fish.track_id, deque(maxlen=self._max_points))
+            points = self._points.setdefault(
+                item.fish.track_id, deque(maxlen=self._max_points)
+            )
             points.append((int(center_x), int(center_y)))
 
     def points(self, track_id: int) -> list[tuple[int, int]]:
@@ -70,7 +72,9 @@ class Viewer:
     def _draw_trail(self, canvas: np.ndarray, track_id: int) -> None:
         points = self._trails.points(track_id)
         if len(points) > 1:
-            cv2.polylines(canvas, [np.array(points, np.int32)], False, TRAIL_COLOR, 2, cv2.LINE_AA)
+            cv2.polylines(
+                canvas, [np.array(points, np.int32)], False, TRAIL_COLOR, 2, cv2.LINE_AA
+            )
 
 
 def _draw_fish(canvas: np.ndarray, item: LocatedFish) -> None:
@@ -93,7 +97,9 @@ def _draw_footer(canvas: np.ndarray, text: str) -> None:
     _put_text(canvas, text, (10, canvas.shape[0] - 10), TEXT_COLOR)
 
 
-def _put_text(canvas: np.ndarray, text: str, origin: tuple[int, int], color: Bgr) -> None:
+def _put_text(
+    canvas: np.ndarray, text: str, origin: tuple[int, int], color: Bgr
+) -> None:
     """Text on a dark backing, so it stays readable over bright water or glare."""
     (width, height), baseline = cv2.getTextSize(text, FONT, FONT_SCALE, FONT_THICKNESS)
     x, y = origin
@@ -104,4 +110,6 @@ def _put_text(canvas: np.ndarray, text: str, origin: tuple[int, int], color: Bgr
         BACKING_COLOR,
         cv2.FILLED,
     )
-    cv2.putText(canvas, text, origin, FONT, FONT_SCALE, color, FONT_THICKNESS, cv2.LINE_AA)
+    cv2.putText(
+        canvas, text, origin, FONT, FONT_SCALE, color, FONT_THICKNESS, cv2.LINE_AA
+    )

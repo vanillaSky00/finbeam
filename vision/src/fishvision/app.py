@@ -25,7 +25,7 @@ from fishvision.fish_position import (
     LocatedFish,
     locate,
 )
-from fishvision.main import CAMERA_PERMISSION_HINT, FpsMeter
+from fishvision.main import CAMERA_BACKEND, CAMERA_PERMISSION_HINT, FpsMeter
 from fishvision.target import TargetRule, aim_point, choose_target, draw_crosshair
 from fishvision.viewer import Viewer
 
@@ -263,7 +263,7 @@ def build_ui() -> gr.Blocks:
                     label="鏡頭水平視角 (度)",
                     value=settings.camera.horizontal_fov_deg
                     or DEFAULT_HORIZONTAL_FOV_DEG,
-                    info="Mac 內建鏡頭大約 70 度",
+                    info="一般筆電內建鏡頭大約 70 度",
                 )
         control_inputs = [
             model,
@@ -303,10 +303,10 @@ def build_ui() -> gr.Blocks:
                 )
 
                 def run_camera(index, *raw):
-                    capture = cv2.VideoCapture(int(index))
+                    capture = cv2.VideoCapture(int(index), CAMERA_BACKEND)
                     if not capture.isOpened():
                         raise gr.Error(
-                            f"打不開鏡頭 {int(index)}。{CAMERA_PERMISSION_HINT}"
+                            f"打不開鏡頭 {int(index)}，換個編號試試。{CAMERA_PERMISSION_HINT}"
                         )
                     live.set(*raw)
                     yield from play(capture, camera, live, max_fps=None)

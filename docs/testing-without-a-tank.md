@@ -34,3 +34,9 @@ uv run fish-ui        # 會自動開瀏覽器 http://127.0.0.1:7860
 - `yolov8n-oiv7`（最小模型）在測試照片上會漏掉小丑魚，`yolov8s-oiv7` 可以框到，所以預設改成 s。
 - 魚躲在珊瑚、海葵裡（顏色和背景很像）時，三種模型都框不太到。真實魚缸建議用素色背景。
 - 目標點目前是魚框的中心，寄生蟲偵測做好後會改成貼紙的位置。
+
+## Windows 注意事項
+
+- 安裝 uv：PowerShell 執行 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`，之後指令都一樣（`uv sync`、`uv run fish-ui`）。
+- 鏡頭打不開時：先關掉 Teams、Zoom 等會佔用鏡頭的程式，再到「設定 > 隱私權與安全性 > 相機」開啟「讓桌面應用程式存取相機」。
+- 筆電有內建鏡頭又接 USB 鏡頭時，「鏡頭編號」0 和 1 各試一次。
