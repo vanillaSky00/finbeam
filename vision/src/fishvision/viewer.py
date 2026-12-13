@@ -50,7 +50,13 @@ class Viewer:
         self._trails = Trails(trail_frames)
         self._warnings = warnings
 
-    def render(self, frame: np.ndarray, located: list[LocatedFish], fps: float) -> np.ndarray:
+    def render(
+        self,
+        frame: np.ndarray,
+        located: list[LocatedFish],
+        fps: float,
+        footer_hint: str = "press Q to quit",
+    ) -> np.ndarray:
         """Return a copy of the frame with everything drawn on it."""
         canvas = frame.copy()
         self._trails.update(located)
@@ -58,7 +64,7 @@ class Viewer:
             self._draw_trail(canvas, item.fish.track_id)
             _draw_fish(canvas, item)
         _draw_lines(canvas, self._warnings, WARNING_COLOR)
-        _draw_footer(canvas, f"{fps:4.1f} FPS   fish {len(located)}   press Q to quit")
+        _draw_footer(canvas, f"{fps:4.1f} FPS   fish {len(located)}   {footer_hint}")
         return canvas
 
     def _draw_trail(self, canvas: np.ndarray, track_id: int) -> None:

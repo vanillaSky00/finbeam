@@ -7,7 +7,7 @@ camera:
   horizontal_fov_deg:
 
 fish:
-  model: yolov8n-oiv7.pt       # Open Images model, downloads on first run
+  model: yolov8s-oiv7.pt       # Open Images model, downloads on first run (n = faster but missed fish in tests)
   classes: [Fish, Goldfish]    # class names in that model to keep
   confidence: 0.35             # ignore detections below this
 

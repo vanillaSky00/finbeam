@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Laptop side of finbeam: find parasites on fish and aim the laser."
 requires-python = ">=3.13"
 dependencies = [
+    "gradio>=5",
     "lap>=0.5.12",
     "opencv-python>=5.1.0.95",
     "pyserial>=3.5",
@@ -13,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 fish-detect = "fishvision.main:main"
+fish-ui = "fishvision.app:main"
 fish-calibrate = "fishvision.camera_to_laser:calibrate"
 
 [dependency-groups]

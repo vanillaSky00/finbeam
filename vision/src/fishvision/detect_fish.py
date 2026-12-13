@@ -8,6 +8,9 @@ from ultralytics import YOLO
 from fishvision.config import FishSettings
 
 TRACKER = "bytetrack.yaml"
+# "Fish" and "Goldfish" often both fire on the same fish; merge overlapping boxes
+# across classes so each fish is counted once.
+MERGE_ACROSS_CLASSES = True
 
 
 @dataclass(frozen=True)
@@ -39,7 +42,7 @@ class FishDetector:
     def __init__(self, settings: FishSettings):
         self._model = YOLO(settings.model)
         self._class_ids = find_class_ids(self._model.names, settings.classes)
-        self._confidence = settings.confidence
+        self.confidence = settings.confidence
 
     def track(self, frame: np.ndarray) -> list[TrackedFish]:
         """Find fish in one frame. Call once per frame, in order, so IDs carry over."""
@@ -48,7 +51,8 @@ class FishDetector:
             persist=True,
             tracker=TRACKER,
             classes=self._class_ids,
-            conf=self._confidence,
+            conf=self.confidence,
+            agnostic_nms=MERGE_ACROSS_CLASSES,
             verbose=False,
         )[0]
         boxes = result.boxes
@@ -57,9 +61,37 @@ class FishDetector:
         return [
             TrackedFish(track_id=track_id, box=Box(*corners), confidence=confidence)
             for track_id, corners, confidence in zip(
-                boxes.id.int().tolist(), boxes.xyxy.tolist(), boxes.conf.tolist(), strict=True
+                boxes.id.int().tolist(),
+                boxes.xyxy.tolist(),
+                boxes.conf.tolist(),
+                strict=True,
             )
         ]
+
+    def detect(self, frame: np.ndarray) -> list[TrackedFish]:
+        """Find fish in a single still image. No tracking: IDs are 1, 2, 3... per image."""
+        result = self._model.predict(
+            frame,
+            classes=self._class_ids,
+            conf=self.confidence,
+            agnostic_nms=MERGE_ACROSS_CLASSES,
+            verbose=False,
+        )[0]
+        return [
+            TrackedFish(track_id=number, box=Box(*corners), confidence=confidence)
+            for number, (corners, confidence) in enumerate(
+                zip(
+                    result.boxes.xyxy.tolist(), result.boxes.conf.tolist(), strict=True
+                ),
+                start=1,
+            )
+        ]
+
+    def reset_tracking(self) -> None:
+        """Forget all track IDs, e.g. before starting a new video."""
+        predictor = self._model.predictor
+        for tracker in getattr(predictor, "trackers", None) or []:
+            tracker.reset()
 
 
 def find_class_ids(model_names: dict[int, str], wanted: tuple[str, ...]) -> list[int]:
@@ -67,5 +99,7 @@ def find_class_ids(model_names: dict[int, str], wanted: tuple[str, ...]) -> list
     ids = {name: class_id for class_id, name in model_names.items()}
     unknown = [name for name in wanted if name not in ids]
     if unknown:
-        raise ValueError(f"model has no class named {unknown}; check fish.classes in config.yaml")
+        raise ValueError(
+            f"model has no class named {unknown}; check fish.classes in config.yaml"
+        )
     return [ids[name] for name in wanted]

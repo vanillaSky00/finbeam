@@ -38,6 +38,8 @@ finbeam/
 │   │   ├── detect_fish.py       fish model + tracking
 │   │   ├── fish_position.py     pixel box → x, y, z in cm
 │   │   ├── viewer.py            draws boxes, IDs, trails, positions
+│   │   ├── target.py            picks the fish to aim at, draws the crosshair
+│   │   ├── app.py               browser control panel (fish-ui)
 │   │   ├── detect_parasite.py   dark-blob check + 5-of-10 rule
 │   │   ├── camera_to_laser.py   pixel → (pan, tilt), calibration
 │   │   ├── link.py              serial messages to the PIC
@@ -55,11 +57,14 @@ cd vision
 uv sync                                  # install dependencies
 uv run fish-detect                       # live: Mac camera, fish boxes, IDs, trails, x/y/z
 uv run fish-detect --source tank.mp4     # a recorded video instead of the camera
+uv run fish-ui                           # browser control panel: camera, test videos, photos
 uv run pytest                            # fast tests
 uv run pytest -m slow                    # end-to-end test with the real model
 ```
 
-The first run downloads `yolov8n-oiv7.pt` (7 MB). On macOS, allow camera access for your terminal app in **System Settings > Privacy & Security > Camera**. Press **Q** to quit.
+No tank yet? See [docs/testing-without-a-tank.md](docs/testing-without-a-tank.md).
+
+The first run downloads `yolov8s-oiv7.pt` (22 MB). On macOS, allow camera access for your terminal app in **System Settings > Privacy & Security > Camera**. Press **Q** to quit.
 
 Each fish shows its position in cm relative to the camera: **x** to the right, **y** up, **z** away from the lens. See [docs/architecture.md](docs/architecture.md#fish-position).
 
