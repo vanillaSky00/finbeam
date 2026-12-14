@@ -1,13 +1,15 @@
 """Fish model and tracking: frame -> fish with a stable track ID and a box."""
 
 from dataclasses import dataclass
+from types import SimpleNamespace
 
+import cv2
 import numpy as np
+import torch
 from ultralytics import YOLO
+from ultralytics.trackers.byte_tracker import BYTETracker
 
 from fishvision.config import FishSettings
-
-TRACKER = "bytetrack.yaml"
 
 
 @dataclass(frozen=True)
@@ -39,26 +41,36 @@ class FishDetector:
     def __init__(self, settings: FishSettings):
         self._model = YOLO(settings.model)
         self._class_ids = find_class_ids(self._model.names, settings.classes)
-        self._confidence = settings.confidence
+        self._settings = settings
+        self._device = "mps" if torch.backends.mps.is_available() else "cpu"
+        self._low_score = min(0.1, settings.confidence)
+        # Use overlap alone for matching. Low scores are common on moving tetras.
+        self._tracker = BYTETracker(SimpleNamespace(
+            track_high_thresh=settings.confidence,
+            new_track_thresh=settings.confidence,
+            track_low_thresh=self._low_score,
+            match_thresh=0.8,
+            track_buffer=10,
+            fuse_score=False,
+        ))
 
     def track(self, frame: np.ndarray) -> list[TrackedFish]:
-        """Find fish in one frame. Call once per frame, in order, so IDs carry over."""
-        result = self._model.track(
+        """Find fish in consecutive OpenCV frames, retaining IDs across calls."""
+        if self._settings.swap_red_blue:
+            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        result = self._model.predict(
             frame,
-            persist=True,
-            tracker=TRACKER,
+            device=self._device,
+            imgsz=self._settings.image_size,
             classes=self._class_ids,
-            conf=self._confidence,
+            agnostic_nms=True,  # Fish and Goldfish can describe the same animal.
+            conf=self._low_score,
             verbose=False,
         )[0]
-        boxes = result.boxes
-        if boxes.id is None:
-            return []
+        tracks = self._tracker.update(result.boxes.cpu().numpy())
         return [
-            TrackedFish(track_id=track_id, box=Box(*corners), confidence=confidence)
-            for track_id, corners, confidence in zip(
-                boxes.id.int().tolist(), boxes.xyxy.tolist(), boxes.conf.tolist(), strict=True
-            )
+            TrackedFish(int(track_id), Box(left, top, right, bottom), score)
+            for left, top, right, bottom, track_id, score, *_ in tracks.tolist()
         ]
 
 

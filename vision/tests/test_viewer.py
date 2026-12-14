@@ -43,3 +43,22 @@ def test_render_keeps_frame_size():
     frame = np.zeros((120, 160, 3), np.uint8)
     drawn = Viewer(trail_frames=5, warnings=[]).render(frame, [located(1, 80)], 9.5)
     assert drawn.shape == frame.shape
+
+
+def test_validation_compares_one_box_and_rejects_ambiguous_clicks(monkeypatch):
+    from fishvision import viewer
+
+    frame = np.zeros((200, 400, 3), np.uint8)
+    messages = []
+    monkeypatch.setattr(viewer, "_draw_lines", lambda canvas, lines, color: messages.extend(lines))
+    fish = [located(1, 100), located(2, 115)]
+    assert np.array_equal(
+        viewer.validation_frame(frame, fish, None), viewer.validation_frame(frame, [], None)
+    )
+    viewer.validation_frame(frame, fish, (103, 54))
+    assert "Error 5.0 px" in messages[-1]
+    viewer.validation_frame(frame, fish, (108, 50))
+    assert "Overlapping" in messages[-1]
+    viewer.validation_frame(frame, fish, (200, 50))
+    assert "No tracked box" in messages[-1]
+    assert not frame.any()

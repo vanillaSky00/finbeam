@@ -25,6 +25,8 @@ class FishSettings:
     model: str
     classes: tuple[str, ...]
     confidence: float
+    image_size: int = 640
+    swap_red_blue: bool = False
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,8 @@ def _fish_settings(raw: dict) -> FishSettings:
         model=raw["model"],
         classes=tuple(raw["classes"]),
         confidence=float(raw["confidence"]),
+        image_size=int(raw.get("image_size", 640)),
+        swap_red_blue=raw.get("swap_red_blue", False),
     )
 
 
