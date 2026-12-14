@@ -4,6 +4,7 @@ from collections import deque
 
 import cv2
 import numpy as np
+from ultralytics.trackers.byte_tracker import BYTETracker, STrack
 
 
 class StationaryFilter:
@@ -34,3 +35,39 @@ class StationaryFilter:
             keep.append(row)
         self.history = current
         return np.asarray(keep, dtype=tracks.dtype)
+
+
+class ColorTrack(STrack):
+    def update(self, new_track, frame_id):
+        super().update(new_track, frame_id)
+        self.chroma = 0.8 * self.chroma + 0.2 * new_track.chroma
+
+    def re_activate(self, new_track, frame_id, new_id=False):
+        super().re_activate(new_track, frame_id, new_id)
+        self.chroma = new_track.chroma
+
+
+class ColorTracker(BYTETracker):
+    """Use central body color to break ties between overlapping predictions."""
+
+    track_class = ColorTrack
+
+    def init_track(self, results, img=None):
+        tracks = super().init_track(results, img)
+        for track, (x, y, w, h) in zip(tracks, results.xywh, strict=True):
+            # Avoid the edges where background or a nearby fish often dominates.
+            left, top = max(0, int(x - w / 4)), max(0, int(y - h / 4))
+            crop = img[top:int(y + h / 4) + 1, left:int(x + w / 4) + 1]
+            color = np.array(cv2.mean(crop)[:3])
+            track.chroma = color - color.mean()
+        return tracks
+
+    def get_dists(self, tracks, detections):
+        costs = super().get_dists(tracks, detections)
+        if costs.size:
+            prior = np.array([t.chroma for t in tracks])
+            observed = np.array([d.chroma for d in detections])
+            delta = np.linalg.norm(prior[:, None] - observed, axis=2)
+            # Allow smaller overlaps for similar colors, never join disjoint boxes.
+            costs += np.where(costs < 1, np.clip((delta - 55) / 300, -0.14, 0.15), 0)
+        return costs

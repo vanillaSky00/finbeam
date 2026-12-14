@@ -21,3 +21,20 @@ def test_still_colorful_fish_remains_visible():
     frame = np.full((100, 120, 3), (25, 150, 250), np.uint8)
     for _ in range(6):
         assert len(mask.visible(detection(), frame)) == 1
+
+
+def test_color_breaks_overlap_ties_without_matching_disjoint_boxes():
+    from types import SimpleNamespace
+    from ultralytics.engine.results import Boxes
+    from fishvision.tracking import ColorTracker
+
+    tracker = ColorTracker(SimpleNamespace(track_buffer=10, fuse_score=False))
+    red = np.full((60, 140, 3), (0, 0, 255), np.uint8)
+    green = np.full_like(red, (0, 255, 0))
+    boxes = Boxes(detection()[:, [0, 1, 2, 3, 5, 6]], red.shape[:2])
+    prior = tracker.init_track(boxes, red)
+    candidates = tracker.init_track(boxes, green) + tracker.init_track(boxes, red)
+    mismatch, match = tracker.get_dists(prior, candidates)[0]
+    assert match < mismatch
+    far = Boxes(detection(90)[:, [0, 1, 2, 3, 5, 6]], red.shape[:2])
+    assert tracker.get_dists(prior, tracker.init_track(far, red))[0, 0] == 1

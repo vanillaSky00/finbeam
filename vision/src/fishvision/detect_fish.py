@@ -7,10 +7,9 @@ import cv2
 import numpy as np
 import torch
 from ultralytics import YOLO
-from ultralytics.trackers.byte_tracker import BYTETracker
 
 from fishvision.config import FishSettings
-from fishvision.tracking import StationaryFilter
+from fishvision.tracking import ColorTracker, StationaryFilter
 
 
 @dataclass(frozen=True)
@@ -46,8 +45,8 @@ class FishDetector:
         self._stationary = StationaryFilter(settings.stationary_frames)
         self._device = "mps" if torch.backends.mps.is_available() else "cpu"
         self._low_score = min(0.1, settings.confidence)
-        # Use overlap alone for matching. Low scores are common on moving tetras.
-        self._tracker = BYTETracker(SimpleNamespace(
+        # Match by overlap and color. Low scores are common on moving tetras.
+        self._tracker = ColorTracker(SimpleNamespace(
             track_high_thresh=settings.confidence,
             new_track_thresh=settings.confidence,
             track_low_thresh=self._low_score,
@@ -69,7 +68,7 @@ class FishDetector:
             conf=self._low_score,
             verbose=False,
         )[0]
-        tracks = self._tracker.update(result.boxes.cpu().numpy())
+        tracks = self._tracker.update(result.boxes.cpu().numpy(), frame)
         tracks = self._stationary.visible(tracks, frame)
         return [
             TrackedFish(int(track_id), Box(left, top, right, bottom), score)
