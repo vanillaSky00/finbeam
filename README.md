@@ -77,6 +77,10 @@ Sample fish across the image over several frames. Record unmatched clicks separa
 
 The ruler against the front glass measured 457 pixels over 10 cm at 1280 × 720. The configuration pairs a nominal glass distance of 21.24 cm with an effective horizontal field of view of 66.8° to reproduce 45.7 px/cm. This assumes square pixels and a camera facing the glass straight on. A vertical ruler near the center of the glass gave 10.04 cm between the 2 and 12 cm marks. The two 5 cm halves measured 4.92 and 5.12 cm, so local errors can cancel over longer spans. Repeat the ruler measurement after moving the camera or changing the crop. Fish depth and refraction limit how accurately this describes positions in the water.
 
+## Moving to another aquarium
+
+Keep the camera stationary and restart the viewer after moving it. The stationary filter learns from each run and stores no tank coordinates. It can hide pale fish that hover in place. Set `fish.stationary_frames` to 0 to disable it. Check the color setting under the new lighting and repeat the [ruler calibration](vision/src/fishvision/calibration/README.md) before using centimeters. Pixel tracking works without a ruler. If the laptop is close to the glass, check focus and that the camera can see the area you need.
+
 ## Settings
 
 All in `vision/config.yaml`, with a comment on each line.

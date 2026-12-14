@@ -12,6 +12,7 @@ fish:
   model: yolov8m-oiv7.pt       # Open Images model, downloads on first run
   classes: [Fish, Goldfish]    # class names in that model to keep
   confidence: 0.25             # score required to start a new track
+  stationary_frames: 10       # hide still, low-color fittings after this many frames (0 disables)
   image_size: 960              # inference long edge in pixels
   swap_red_blue: true          # helps with fluorescent tetras under this tank light
 
