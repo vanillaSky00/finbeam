@@ -27,3 +27,36 @@ For a possible ID change, I looked for an ID disappearing and another appearing 
 The median frame-to-frame displacement for continuing IDs was 7.02 px. To reduce the effect of swimming, I compared each center to a time-weighted linear interpolation of the same ID's previous and next centers. Across 5,006 consecutive triples the median deviation was 1.84 px and the 95th percentile was 8.39 px. Turns, acceleration and ID changes can contribute.
 
 The stationary fitting appeared under ID 26 in 215 frames. Its center was a median 0.73 px from its median position, with a 95th percentile of 9.53 px. This measures box variability on one static object, including occlusion. It does not establish underwater position accuracy.
+
+## Repeat after the tracking changes
+
+The updated pipeline processed 228 frames at 1280 × 720 in 30.11 seconds (7.57 FPS) with rendering and JPEG recording. This was a separate run from the 231 frames used to tune the filter and matching weights.
+
+I replayed the same saved YOLO observations and timestamps through both trackers from an empty state. The new tracker sampled colors from JPEGs, which may differ slightly from the live frames. The original used overlap alone.
+
+| Metric on the same 228 frames | Original (10ebff9) | Updated (0c9a92e) |
+|---|---:|---:|
+| Mean tracks per frame | 17.72 | 17.82 |
+| Range | 9–25 | 9–26 |
+| Frames without tracks | 0 | 0 |
+| Frames with a large box at the white fitting | 138 | 98 |
+| Distinct IDs | 132 | 105 |
+| Adjacent-frame ID continuity | 92.52% | 92.14% |
+| ID returns after gaps | 186 | 230 |
+| Nearby ID changes within 20 px, candidates only | 3 | 1 |
+| Median center deviation from interpolated motion | 1.76 px | 1.30 px |
+| 95th percentile deviation | 7.39 px | 6.60 px |
+| Sampled centers inside exactly one box | 43/48 | 42/48 |
+| Sampled centers outside all boxes | 4/48 | 5/48 |
+| Sampled centers in overlapping boxes | 1/48 | 1/48 |
+
+I marked 12 visible fish centers per frame at indices 1, 77, 152 and 219 before checking tracker output. The equipment count uses a box wider than 100 px centered between X 60–170 and Y 65–140 in this recording. Passing fish can affect that count. The application has no such region configured.
+
+The fitting appeared less often and coordinates were smoother. Smoothing may lag small movements. Fewer distinct IDs and more returns after gaps suggest more frequent ID reuse. Correct identity through crossings remains unverified. The sample does not show improved fish coverage.
+
+### Repeat on another aquarium
+
+1. Keep the computer steady facing the tank. Check focus and framing, especially near the glass. Restart the viewer to clear histories. For centimeter readings, repeat the [ruler procedure](../vision/src/fishvision/calibration/README.md).
+2. Record a 30-second tank video at the camera's native resolution. Run each version with the same video using `uv run fish-detect --source tank.mp4` from `vision/`. Keep the same light, crop and model settings.
+3. Check stationary equipment and pale fish separately. Compare with `fish.stationary_frames: 0` if resting fish disappear. The default filter needs 10 consecutive observations and can still miss fittings when boxes move or tracks break.
+4. Freeze four evenly spaced frames with **Space**. Mark fish before looking at boxes. Record missed centers and overlaps separately. Follow individual fish through crossings to check whether their IDs survive.
