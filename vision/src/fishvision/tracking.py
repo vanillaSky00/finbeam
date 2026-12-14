@@ -71,3 +71,27 @@ class ColorTracker(BYTETracker):
             # Allow smaller overlaps for similar colors, never join disjoint boxes.
             costs += np.where(costs < 1, np.clip((delta - 55) / 300, -0.14, 0.15), 0)
         return costs
+
+
+class CenterSmoother:
+    """Dampen small center changes, resetting immediately on gaps or fast motion."""
+
+    def __init__(self):
+        self.previous = {}
+
+    def apply(self, tracks: np.ndarray) -> np.ndarray:
+        current = {}
+        output = tracks.copy()
+        for row in output:
+            center = (row[:2] + row[2:4]) / 2
+            track_id = int(row[4])
+            if track_id in self.previous:
+                offset = self.previous[track_id] - center
+                # A short moving average near rest fades to zero over a quarter box.
+                span = max(row[2:4] - row[:2])
+                weight = max(0.0, 0.5 - 2 * np.linalg.norm(offset) / max(span, 1))
+                row[:2] += weight * offset
+                row[2:4] += weight * offset
+            current[track_id] = center
+        self.previous = current
+        return output

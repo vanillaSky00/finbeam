@@ -38,3 +38,18 @@ def test_color_breaks_overlap_ties_without_matching_disjoint_boxes():
     assert match < mismatch
     far = Boxes(detection(90)[:, [0, 1, 2, 3, 5, 6]], red.shape[:2])
     assert tracker.get_dists(prior, tracker.init_track(far, red))[0, 0] == 1
+
+
+def test_smoothing_preserves_size_and_resets_on_motion_or_gaps():
+    from fishvision.tracking import CenterSmoother
+
+    smoother = CenterSmoother()
+    smoother.apply(detection())
+    raw = detection(22)
+    moved = smoother.apply(raw)[0]
+    assert 20 < moved[0] < 22
+    assert moved[2] - moved[0] == 40
+    assert raw[0, 0] == 22
+    np.testing.assert_array_equal(smoother.apply(detection(50)), detection(50))
+    smoother.apply(np.empty((0, 8)))
+    np.testing.assert_array_equal(smoother.apply(detection(52)), detection(52))
