@@ -1,7 +1,30 @@
 # All settings. fish-calibrate writes the calibration section at the bottom.
 
-camera: {}
-fish: {}
+camera:
+  source: 0                    # 0 = built-in Mac camera, 1 = USB camera, or a video file path
+  # Lens field of view, used to turn pixels into cm. Empty = assume 70 deg
+  # (a typical laptop camera); the viewer then shows "lens not calibrated".
+  # Effective angle for this setup only. At 1280 px width, the front glass
+  # ruler spanned 457 px over 10 cm at a nominal distance of 21.24 cm.
+  horizontal_fov_deg: 66.8
+
+fish:
+  model: yolov8m-oiv7.pt       # Open Images model, downloads on first run
+  classes: [Fish, Goldfish]    # class names in that model to keep
+  confidence: 0.25             # score required to start a new track
+  stationary_frames: 10       # hide still, low-color fittings after this many frames (0 disables)
+  image_size: 960              # inference long edge in pixels
+  swap_red_blue: true          # helps with fluorescent tetras under this tank light
+
+# How far each fish is from the camera (z). Empty = estimate from apparent size
+# with a 5 cm fish; the viewer then shows "z not configured". To configure, use one of:
+#   depth: {method: fixed, distance_cm: 40}          # every fish at one distance (thin tank)
+#   depth: {method: apparent_size, fish_length_cm: 6} # your fish's real length
+depth: {method: fixed, distance_cm: 21.24}  # nominal lens-to-front-glass distance
+
+view:
+  trail_frames: 30             # how many past positions each fish's trail shows
+
 parasite: {}
 serial: {}
 
