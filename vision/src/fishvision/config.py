@@ -1,1 +1,96 @@
-"""Load config.yaml and save its calibration section."""
+"""Load config.yaml into typed settings."""
+
+from dataclasses import dataclass
+from enum import Enum
+from pathlib import Path
+
+import yaml
+
+CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
+
+
+class DepthMethod(Enum):
+    FIXED = "fixed"
+    APPARENT_SIZE = "apparent_size"
+
+
+@dataclass(frozen=True)
+class CameraSettings:
+    source: int | str
+    horizontal_fov_deg: float | None
+
+
+@dataclass(frozen=True)
+class FishSettings:
+    model: str
+    classes: tuple[str, ...]
+    confidence: float
+
+
+@dataclass(frozen=True)
+class DepthSettings:
+    method: DepthMethod
+    distance_cm: float | None = None
+    fish_length_cm: float | None = None
+
+
+@dataclass(frozen=True)
+class ViewSettings:
+    trail_frames: int
+
+
+@dataclass(frozen=True)
+class Settings:
+    camera: CameraSettings
+    fish: FishSettings
+    depth: DepthSettings | None
+    view: ViewSettings
+
+
+def load_settings(path: Path = CONFIG_PATH) -> Settings:
+    with open(path, encoding="utf-8") as file:
+        raw = yaml.safe_load(file)
+    return Settings(
+        camera=_camera_settings(raw["camera"]),
+        fish=_fish_settings(raw["fish"]),
+        depth=_depth_settings(raw.get("depth")),
+        view=ViewSettings(trail_frames=int(raw["view"]["trail_frames"])),
+    )
+
+
+def _camera_settings(raw: dict) -> CameraSettings:
+    fov = raw.get("horizontal_fov_deg")
+    return CameraSettings(
+        source=raw["source"],
+        horizontal_fov_deg=None if fov is None else float(fov),
+    )
+
+
+def _fish_settings(raw: dict) -> FishSettings:
+    return FishSettings(
+        model=raw["model"],
+        classes=tuple(raw["classes"]),
+        confidence=float(raw["confidence"]),
+    )
+
+
+def _depth_settings(raw: dict | None) -> DepthSettings | None:
+    if raw is None:
+        return None
+    method = _depth_method(raw.get("method"))
+    required = "distance_cm" if method is DepthMethod.FIXED else "fish_length_cm"
+    if raw.get(required) is None:
+        raise ValueError(f"depth method '{method.value}' needs depth.{required} in config.yaml")
+    return DepthSettings(
+        method=method,
+        distance_cm=raw.get("distance_cm"),
+        fish_length_cm=raw.get("fish_length_cm"),
+    )
+
+
+def _depth_method(name: str | None) -> DepthMethod:
+    try:
+        return DepthMethod(name)
+    except ValueError:
+        options = ", ".join(method.value for method in DepthMethod)
+        raise ValueError(f"depth.method is '{name}'; use one of: {options}") from None
