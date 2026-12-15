@@ -22,6 +22,7 @@ FONT_SCALE = 0.5
 FONT_THICKNESS = 1
 TEXT_PADDING_PX = 4
 LINE_HEIGHT_PX = 22
+KEY_HINT = "P positions   Space validate   Q quit"
 
 
 class Trails:
@@ -51,7 +52,9 @@ class Viewer:
         self._warnings = warnings
         self.show_positions = False
 
-    def render(self, frame: np.ndarray, located: list[LocatedFish], fps: float) -> np.ndarray:
+    def render(
+        self, frame: np.ndarray, located: list[LocatedFish], fps: float, footer_hint: str = KEY_HINT
+    ) -> np.ndarray:
         """Return a copy of the frame with everything drawn on it."""
         canvas = frame.copy()
         self._trails.update(located)
@@ -59,7 +62,7 @@ class Viewer:
             self._draw_trail(canvas, item.fish.track_id)
             _draw_fish(canvas, item, self.show_positions)
         _draw_lines(canvas, self._warnings, WARNING_COLOR)
-        _draw_footer(canvas, f"{fps:4.1f} FPS   fish {len(located)}   P positions   Space validate   Q quit")
+        _draw_footer(canvas, f"{fps:4.1f} FPS   fish {len(located)}   {footer_hint}")
         return canvas
 
     def _draw_trail(self, canvas: np.ndarray, track_id: int) -> None:

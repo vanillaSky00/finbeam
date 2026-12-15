@@ -25,8 +25,12 @@ depth: {method: fixed, distance_cm: 21.24}  # nominal lens-to-front-glass distan
 view:
   trail_frames: 30             # how many past positions each fish's trail shows
 
+# Edges of the tank's front glass in the picture, as fractions of its width and height.
+# The PIC gets the fish's position inside this rectangle. 0, 0, 1, 1 = the whole picture.
+tank: {left: 0, top: 0, right: 1, bottom: 1}
+
 parasite: {}
-serial: {}
+serial: {baud: 1200}           # must match the firmware
 
 # --- written by fish-calibrate ---
 calibration: {}

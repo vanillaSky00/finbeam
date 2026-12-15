@@ -1,8 +1,6 @@
 # finbeam
 
-Finbeam tracks aquarium fish from a laptop camera or a recorded video. The viewer shows each fish’s track ID, movement trail, and position projected onto the front glass.
-
-[Run the fish tracker](vision/README.md#quick-start) · [Calibrate the camera](vision/src/fishvision/calibration/README.md) · [View tracking results](docs/tracking-test.md)
+Finbeam tracks aquarium fish from a laptop camera, video or photo. The web panel shows fish IDs, movement trails and coordinates, lets you select a fish, and provides UART output for a PIC18F4520.
 
 ## Quick start
 
@@ -11,15 +9,25 @@ Install [uv](https://docs.astral.sh/uv/), then run from the repository root.
 ```sh
 cd vision
 uv sync
-uv run fish-detect
+uv run fish-ui
 ```
 
-Press **Q** to close the viewer. To use a recording, run `uv run fish-detect --source tank.mp4` from `vision/`. See the [vision guide](vision/README.md) for camera permissions, controls, and settings.
+Open [localhost:7860](http://127.0.0.1:7860) if the browser does not open automatically. Choose a camera, video or photo in the panel.
 
-## How it works
+![Fish tracking web panel playing an aquarium video with simulated UART replies](docs/assets/images/fish-ui.png)
+
+Screenshot from the original UI PR, showing video playback with simulated UART replies.
+
+## Architecture
 
 ![Finbeam fish detection and tracking pipeline](docs/assets/svg/fish-pipeline.svg)
 
-The dotted path shows planned work. Finbeam will look for a small dark marker on a tracked fish and check that it persists across frames before reporting it to the microcontroller.
+The dotted path shows planned parasite detection and hardware integration. The Python UART link currently supports software simulation. Physical PIC18F4520 communication still needs testing.
 
-See the [vision guide](vision/README.md) for controls and settings, or the [architecture notes](docs/architecture.md) for the data flow and coordinate model.
+## Documentation
+
+- [Vision guide](vision/README.md) covers the web panel, camera permissions, CLI controls and settings.
+- [Calibration guide](vision/src/fishvision/calibration/README.md) explains ruler measurements and coordinate validation.
+- [Testing without a tank](vision/docs/testing-without-a-tank.md) covers photos, video playback and simulated replies.
+- [Live tracking report](vision/docs/tracking-test.md) records the 30-second test with real fish.
+- [Architecture notes](docs/architecture.md) describe the shared pipeline, coordinate model and proposed UART protocol.

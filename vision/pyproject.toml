@@ -4,19 +4,34 @@ version = "0.1.0"
 description = "Laptop side of finbeam: find parasites on fish and aim the laser."
 requires-python = ">=3.13"
 dependencies = [
+    "gradio>=5",
     "lap>=0.5.12",
     "opencv-python>=5.1.0.95",
     "pyserial>=3.5",
     "pyyaml>=6.0.4",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
     "ultralytics>=8.4.234",
 ]
 
 [project.scripts]
 fish-detect = "fishvision.main:main"
+fish-ui = "fishvision.app:main"
 fish-calibrate = "fishvision.camera_to_laser:calibrate"
 
 [dependency-groups]
 dev = ["pytest"]
+
+# PyPI only has CPU builds of torch for Windows; take the NVIDIA GPU build there.
+# Mac and Linux keep the PyPI builds.
+[tool.uv.sources]
+torch = { index = "pytorch-cu132", marker = "sys_platform == 'win32'" }
+torchvision = { index = "pytorch-cu132", marker = "sys_platform == 'win32'" }
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
 
 [tool.pytest.ini_options]
 markers = ["slow: loads the real YOLO model (a few seconds); run with -m slow"]

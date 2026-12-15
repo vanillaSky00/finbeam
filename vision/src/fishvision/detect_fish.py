@@ -1,6 +1,6 @@
 """Fish model and tracking: frame -> fish with a stable track ID and a box."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
 import cv2
@@ -42,9 +42,7 @@ class FishDetector:
         self._model = YOLO(settings.model)
         self._class_ids = find_class_ids(self._model.names, settings.classes)
         self._settings = settings
-        self._stationary = StationaryFilter(settings.stationary_frames)
-        self._smoother = CenterSmoother()
-        self._device = "mps" if torch.backends.mps.is_available() else "cpu"
+        self._device = pick_device()
         self._low_score = min(0.1, settings.confidence)
         # Match by overlap and color. Low scores are common on moving tetras.
         self._tracker = ColorTracker(SimpleNamespace(
@@ -55,6 +53,31 @@ class FishDetector:
             track_buffer=10,
             fuse_score=False,
         ))
+        self.reset_tracking()
+
+    @property
+    def confidence(self) -> float:
+        return self._settings.confidence
+
+    @confidence.setter
+    def confidence(self, value: float) -> None:
+        """Change the score needed to start a track; existing tracks and IDs are kept."""
+        self._settings = replace(self._settings, confidence=value)
+        self._low_score = min(0.1, value)
+        args = self._tracker.args
+        args.track_high_thresh = args.new_track_thresh = value
+        args.track_low_thresh = self._low_score
+
+    def reset_tracking(self) -> None:
+        """Forget all tracks so IDs restart at 1, e.g. before a new video."""
+        self._tracker.reset()
+        self._stationary = StationaryFilter(self._settings.stationary_frames)
+        self._smoother = CenterSmoother()
+
+    def detect(self, frame: np.ndarray) -> list[TrackedFish]:
+        """Find fish in a single still image: a fresh track() call, so IDs start at 1."""
+        self.reset_tracking()
+        return self.track(frame)
 
     def track(self, frame: np.ndarray) -> list[TrackedFish]:
         """Find fish in consecutive OpenCV frames, retaining IDs across calls."""
@@ -76,6 +99,13 @@ class FishDetector:
             TrackedFish(int(track_id), Box(left, top, right, bottom), score)
             for left, top, right, bottom, track_id, score, *_ in tracks.tolist()
         ]
+
+
+def pick_device() -> str:
+    """The fastest device here: NVIDIA GPU, then Apple GPU, then CPU."""
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
 def find_class_ids(model_names: dict[int, str], wanted: tuple[str, ...]) -> list[int]:

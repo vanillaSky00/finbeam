@@ -53,3 +53,39 @@ def test_weak_detection_can_continue_but_not_start_a_track(monkeypatch):
     assert model.predict.call_args.kwargs["imgsz"] == 960
     assert model.predict.call_args.args[0][0, 0].tolist() == [30, 20, 10]
     assert frame[0, 0].tolist() == [10, 20, 30]
+
+
+def _fake_detector(monkeypatch, scores):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import numpy as np
+    from ultralytics.engine.results import Boxes
+
+    from fishvision.config import FishSettings
+    from fishvision.detect_fish import FishDetector
+
+    model = Mock()
+    model.names = NAMES
+    monkeypatch.setattr("fishvision.detect_fish.YOLO", lambda path: model)
+    frame = np.full((60, 100, 3), (10, 20, 30), dtype=np.uint8)
+    model.predict.side_effect = [
+        [SimpleNamespace(boxes=Boxes(np.array([[5, 5, 50, 40, score, 1]]), frame.shape[:2]))]
+        for score in scores
+    ]
+    return FishDetector(FishSettings("test.pt", ("Fish",), 0.25)), frame
+
+
+def test_detect_finds_fish_in_one_still_image_with_id_1(monkeypatch):
+    detector, frame = _fake_detector(monkeypatch, (0.9, 0.9, 0.9, 0.9))
+    for _ in range(3):
+        detector.track(frame)
+    fish, = detector.detect(frame)
+    assert fish.track_id == 1
+
+
+def test_raising_confidence_stops_new_tracks(monkeypatch):
+    detector, frame = _fake_detector(monkeypatch, (0.4,))
+    detector.confidence = 0.6
+    assert detector.detect(frame) == []
+    assert detector.confidence == 0.6
