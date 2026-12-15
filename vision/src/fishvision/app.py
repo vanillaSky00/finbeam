@@ -142,9 +142,13 @@ class LiveControls:
     def __init__(self):
         self.raw: tuple = ()
         self.photo_tab_open = False
+        self.repeat_video = True
 
     def set(self, *raw) -> None:
         self.raw = raw
+
+    def set_repeat(self, repeat: bool) -> None:
+        self.repeat_video = repeat
 
 
 def play(
@@ -167,6 +171,17 @@ def play(
             time.sleep(max(0.0, min_gap - (time.perf_counter() - started)))
     finally:
         capture.release()
+
+
+def play_video(path: str, analyzer: Analyzer, live: LiveControls):
+    """Play a video file, over and over while "repeat" is ticked. Each pass tracks afresh."""
+    while True:
+        played = False
+        for result in play(cv2.VideoCapture(path), analyzer, live, VIDEO_MAX_FPS):
+            played = True
+            yield result
+        if not (played and live.repeat_video):  # an unreadable file must not loop forever
+            return
 
 
 def _target_html(target: LocatedFish | None, boxes: int) -> str:
@@ -248,6 +263,7 @@ def build_ui() -> gr.Blocks:
                 frame = gr.Image(
                     label="畫面",
                     type="numpy",
+                    format="jpeg",  # the default, webp, takes 0.3 s per frame to encode
                     show_label=False,
                     interactive=False,
                     elem_classes="feed",
@@ -276,6 +292,7 @@ def build_ui() -> gr.Blocks:
                             type="filepath",
                             height=110,
                         )
+                        repeat = gr.Checkbox(value=True, label="重複播放")
                         with gr.Row(elem_classes="actions"):
                             video_play = gr.Button("播放", variant="primary")
                             video_stop = gr.Button("停止")
@@ -370,11 +387,12 @@ def build_ui() -> gr.Blocks:
             live.set(*raw)
             yield from play(capture, camera, live, max_fps=None)
 
-        def run_video(path, *raw):
+        def run_video(path, repeat_video, *raw):
             if not path:
                 raise gr.Error("先放一段影片，再按播放。")
             live.set(*raw)
-            yield from play(cv2.VideoCapture(path), video, live, max_fps=VIDEO_MAX_FPS)
+            live.set_repeat(repeat_video)
+            yield from play_video(path, video, live)
 
         def run_photo(image, *raw):
             if image is None or not live.photo_tab_open:
@@ -386,9 +404,16 @@ def build_ui() -> gr.Blocks:
         )
         cam_stop.click(None, cancels=[camera_run])
         video_run = video_play.click(
-            run_video, [video_in, *control_inputs], outputs, show_progress="hidden"
+            run_video,
+            [video_in, repeat, *control_inputs],
+            outputs,
+            show_progress="hidden",
         )
         video_stop.click(None, cancels=[video_run])
+        # A repeating video never ends by itself, so stop it before another source takes the feed.
+        cam_start.click(None, cancels=[video_run])
+        photo_tab.select(None, cancels=[video_run])
+        repeat.change(live.set_repeat, repeat, None, queue=False)
 
         def show_photo(image, *raw):
             live.photo_tab_open = True

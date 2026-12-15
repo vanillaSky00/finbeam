@@ -1,6 +1,6 @@
 import numpy as np
 
-from fishvision.app import LiveControls, play
+from fishvision.app import LiveControls, play, play_video
 
 
 class FakeCapture:
@@ -59,3 +59,21 @@ def test_slider_moved_during_playback_applies_to_next_frame():
     live.set(*(live.raw[:1] + (0.6,) + live.raw[2:]))
     next(frames)
     assert analyzer.confidences == [0.3, 0.6]
+
+def test_video_repeats_until_repeat_is_unticked(monkeypatch):
+    monkeypatch.setattr(
+        "fishvision.app.cv2.VideoCapture", lambda path: FakeCapture(frames=2)
+    )
+    live = live_controls(0.3)
+    frames = play_video("fish.mp4", FakeAnalyzer(), live)
+    for _ in range(5):  # into the third pass
+        next(frames)
+    live.set_repeat(False)
+    assert len(list(frames)) == 1  # finishes the pass, then stops
+
+
+def test_unreadable_video_does_not_repeat_forever(monkeypatch):
+    monkeypatch.setattr(
+        "fishvision.app.cv2.VideoCapture", lambda path: FakeCapture(frames=0)
+    )
+    assert list(play_video("broken.mp4", FakeAnalyzer(), live_controls(0.3))) == []
