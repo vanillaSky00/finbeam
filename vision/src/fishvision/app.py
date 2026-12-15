@@ -10,32 +10,23 @@ controls (model, confidence, how z is worked out).
 
 import threading
 import time
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
 import gradio as gr
 import numpy as np
 
-from fishvision.config import FishSettings, load_settings
-from fishvision.detect_fish import FishDetector
-from fishvision.fish_position import (
-    DEFAULT_HORIZONTAL_FOV_DEG,
-    ApparentSizeDepth,
-    DepthEstimator,
-    FixedDepth,
-    Lens,
-    LocatedFish,
-    locate,
-)
+from fishvision.config import DepthMethod, DepthSettings, Settings, load_settings
+from fishvision.fish_position import DEFAULT_FISH_LENGTH_CM, DEFAULT_HORIZONTAL_FOV_DEG, LocatedFish
 from fishvision.laser_panel import LaserControl, build_laser_panel, build_tank_edges
 from fishvision.link import PicLink
-from fishvision.main import CAMERA_BACKEND, FpsMeter
+from fishvision.main import CAMERA_BACKEND
+from fishvision.pipeline import FpsMeter, Pipeline
 from fishvision.tank import TankPoint, draw_tank, to_tank_point
 from fishvision.target import TargetLock, aim_point, draw_crosshair
-from fishvision.viewer import Viewer
 
-DEPTH_FIXED = "固定距離（魚都差不多遠）"
+DEPTH_FIXED = "固定距離（投影到魚缸前玻璃）"
 DEPTH_SIZE = "用魚的大小估（越小越遠）"
 VIDEO_MAX_FPS = 15
 MODELS = {
@@ -103,61 +94,40 @@ FEED_HEIGHT = "clamp(300px, calc(100vh - 345px), 520px)"
 FOOTER_HINT = "red crosshair = target"
 
 
-@dataclass(frozen=True)
-class Controls:
-    model: str
-    confidence: float
-    depth: DepthEstimator
-    fov_deg: float
-
-
 class Analyzer:
-    """One detector + viewer. Use one per tab so tracking IDs don't mix between sources."""
+    """Keep the selection and trails local to one camera, video or photo."""
 
-    def __init__(
-        self,
-        fish_settings: FishSettings,
-        trail_frames: int,
-        laser: LaserControl,
-        aims_laser: bool,
-    ):
+    def __init__(self, settings: Settings, laser: LaserControl, aims_laser: bool):
         self._laser = laser
         self._aims_laser = aims_laser
-        self._fish_settings = fish_settings
-        self._detector = FishDetector(fish_settings)
-        self._trail_frames = trail_frames
-        self._viewer = _viewer(trail_frames)
+        self._pipeline = Pipeline(settings, show_positions=True)
+        self._lock = threading.Lock()
+        self._reset_selection()
+
+    def _reset_selection(self) -> None:
         self._meter = FpsMeter()
         self._target = TargetLock()
-        self._lock = threading.Lock()  # a new video can start while the old one ends
 
     def restart(self) -> None:
-        """Call before a new video so IDs start at 1 and old trails disappear."""
         with self._lock:
-            self._detector.reset_tracking()
-            self._viewer = _viewer(self._trail_frames)
-            self._meter = FpsMeter()
-            self._target = TargetLock()
+            self._pipeline.restart()
+            self._reset_selection()
 
     def next_fish(self) -> None:
         with self._lock:
             self._target.switch()
 
-    def analyze(self, rgb: np.ndarray, controls: Controls, still: bool):
+    def analyze(self, rgb: np.ndarray, controls: Settings, still: bool):
         """rgb frame in, (annotated rgb, target readout html) out."""
         with self._lock:
             return self._analyze(rgb, controls, still)
 
-    def _analyze(self, rgb: np.ndarray, controls: Controls, still: bool):
+    def _analyze(self, rgb: np.ndarray, controls: Settings, still: bool):
         frame = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-        self._use_model(controls.model)
-        self._detector.confidence = controls.confidence
-        found = self._detector.detect(frame) if still else self._detector.track(frame)
+        if self._pipeline.configure(controls):
+            self._reset_selection()
+        located = self._pipeline.locate_fish(frame, still=still)
         height, width = frame.shape[:2]
-        lens = Lens.from_fov((width, height), controls.fov_deg)
-        located = [
-            LocatedFish(fish, locate(fish.box, lens, controls.depth)) for fish in found
-        ]
         # A photo has no next frame, so there is nothing to wait for.
         target = self._target.choose(located, 0) if still else self._target.choose(located)
         tank = self._laser.tank
@@ -166,23 +136,12 @@ class Analyzer:
             self._laser.follow(in_tank)
 
         fps = 0.0 if still else self._meter.tick()
-        canvas = self._viewer.render(frame, located, fps, FOOTER_HINT)
+        canvas = self._pipeline.render(frame, located, fps, FOOTER_HINT)
         draw_tank(canvas, tank)
         if target is not None:
             draw_crosshair(canvas, aim_point(target))
         annotated = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
         return annotated, _target_html(target, in_tank, located, self._target.track_id)
-
-    def _use_model(self, model: str) -> None:
-        if model != self._fish_settings.model:
-            self._fish_settings = replace(self._fish_settings, model=model)
-            self._detector = FishDetector(self._fish_settings)
-
-
-def _viewer(trail_frames: int) -> Viewer:
-    viewer = Viewer(trail_frames, warnings=[])
-    viewer.show_positions = True  # the panel always shows x, y, z on the box
-    return viewer
 
 
 class LiveControls:
@@ -192,8 +151,9 @@ class LiveControls:
     laser, so starting one ends the other at its next frame.
     """
 
-    def __init__(self):
-        self.raw: tuple = ()
+    def __init__(self, settings: Settings):
+        self.defaults = settings
+        self.settings = settings
         self.photo_tab_open = False
         self.repeat_video = True
         self.turn = object()
@@ -203,7 +163,7 @@ class LiveControls:
         return self.turn
 
     def set(self, *raw) -> None:
-        self.raw = raw
+        self.settings = _controls(self.defaults, *raw)
 
     def set_repeat(self, repeat: bool) -> None:
         self.repeat_video = repeat
@@ -226,7 +186,7 @@ def play(
             if not grabbed:
                 return
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            result = analyzer.analyze(rgb, _controls(*live.raw), still=False)
+            result = analyzer.analyze(rgb, live.settings, still=False)
             if live.turn is not turn:  # another source started meanwhile
                 return
             yield result
@@ -269,12 +229,12 @@ def _target_html(
     p = target.position
     axes = "".join(
         f'<div class="axis"><span class="axis-name">{name}</span>'
-        f'<span class="axis-value">{value:.1f}</span><span class="axis-unit">cm</span>'
+        f'<span class="axis-value">{value}</span><span class="axis-unit">cm</span>'
         f'<span class="axis-meaning">{meaning}</span></div>'
         for name, value, meaning in (
-            ("x", p.x_cm, "往右為正"),
-            ("y", p.y_cm, "往上為正"),
-            ("z", p.z_cm, "離鏡頭多遠"),
+            ("x", f"{p.x_cm:.1f}", "往右為正"),
+            ("y", f"{p.y_cm:.1f}", "往上為正"),
+            ("z", f"{p.z_cm:.2f}", "參考或估算距離"),
         )
     )
     return (
@@ -300,41 +260,47 @@ def _other_fish_html(located: list[LocatedFish], target: LocatedFish | None) -> 
         return ""
     notes = "".join(
         f'<p class="readout-note">#{item.fish.track_id}　x {item.position.x_cm:.1f}　'
-        f"y {item.position.y_cm:.1f}　z {item.position.z_cm:.1f} cm</p>"
+        f"y {item.position.y_cm:.1f}　z {item.position.z_cm:.2f} cm</p>"
         for item in others
     )
     return f'<div class="readout-others"><p class="readout-note">其他 {len(others)} 隻</p>{notes}</div>'
 
 
 def _controls(
+    settings: Settings,
     model_label,
     confidence,
     depth_mode,
     distance_cm,
     fish_length_cm,
     fov_deg,
-) -> Controls:
+) -> Settings:
+    """Convert Gradio values once per change, preserving unconfigured defaults."""
     if depth_mode == DEPTH_FIXED:
-        depth: DepthEstimator = FixedDepth(float(distance_cm))
+        depth = DepthSettings(DepthMethod.FIXED, distance_cm=float(distance_cm))
+    elif settings.depth is None and fish_length_cm == DEFAULT_FISH_LENGTH_CM:
+        depth = None
     else:
-        depth = ApparentSizeDepth(float(fish_length_cm))
-    return Controls(
-        model=MODELS[model_label],
-        confidence=float(confidence),
+        depth = DepthSettings(DepthMethod.APPARENT_SIZE, fish_length_cm=float(fish_length_cm))
+    fov = float(fov_deg)
+    if settings.camera.horizontal_fov_deg is None and fov == DEFAULT_HORIZONTAL_FOV_DEG:
+        fov = None
+    return replace(
+        settings,
+        fish=replace(settings.fish, model=MODELS[model_label], confidence=float(confidence)),
+        camera=replace(settings.camera, horizontal_fov_deg=fov),
         depth=depth,
-        fov_deg=float(fov_deg),
     )
 
 
 def build_ui() -> gr.Blocks:
     settings = load_settings()
-    trail = settings.view.trail_frames
     laser = LaserControl(settings.tank, PicLink(settings.baud))
-    camera = Analyzer(settings.fish, trail, laser, aims_laser=True)
-    video = Analyzer(settings.fish, trail, laser, aims_laser=True)
-    photo = Analyzer(settings.fish, trail, laser, aims_laser=False)
+    camera = Analyzer(settings, laser, aims_laser=True)
+    video = Analyzer(settings, laser, aims_laser=True)
+    photo = Analyzer(settings, laser, aims_laser=False)
     default_depth = settings.depth
-    live = LiveControls()
+    live = LiveControls(settings)
 
     with gr.Blocks(title="finbeam 找魚台", analytics_enabled=False) as ui:
         with gr.Row(elem_classes="masthead"):
@@ -406,8 +372,8 @@ def build_ui() -> gr.Blocks:
                             distance = gr.Slider(
                                 10,
                                 150,
-                                step=1,
-                                label="固定距離 (cm)",
+                                step=0.01,
+                                label="參考平面距離 (cm)",
                                 min_width=150,
                                 value=(
                                     default_depth.distance_cm
@@ -424,13 +390,13 @@ def build_ui() -> gr.Blocks:
                                 value=(
                                     default_depth.fish_length_cm
                                     if default_depth and default_depth.fish_length_cm
-                                    else 5
+                                    else DEFAULT_FISH_LENGTH_CM
                                 ),
                             )
                             fov = gr.Slider(
                                 40,
                                 120,
-                                step=1,
+                                step=0.1,
                                 label="鏡頭視角 (度)",
                                 min_width=150,
                                 value=settings.camera.horizontal_fov_deg
@@ -486,7 +452,7 @@ def build_ui() -> gr.Blocks:
         def run_photo(image, *raw):
             if image is None or not live.photo_tab_open:
                 return gr.skip(), gr.skip()
-            return photo.analyze(image, _controls(*raw), still=True)
+            return photo.analyze(image, _controls(settings, *raw), still=True)
 
         camera_run = cam_start.click(
             run_camera, [cam_index, *control_inputs], outputs, show_progress="hidden"

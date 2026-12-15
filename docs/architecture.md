@@ -4,13 +4,15 @@
 
 ## Data flow
 
-Each camera frame goes through `fishvision.main.Pipeline`:
+Both `fish-detect` and `fish-ui` use `fishvision.pipeline.Pipeline` for each frame.
 
 1. `detect_fish.FishDetector.track` runs YOLO (`yolov8m-oiv7.pt`) with ByteTrack and returns each fish's track ID and pixel box.
 2. `fish_position.locate` turns each box into a position in cm.
 3. `viewer.Viewer.render` draws boxes, IDs, trails, positions and any calibration warnings.
 
-`viewer.py` only draws, so a web frontend can replace it later without touching detection.
+The panel loads a detector when a source first supplies a frame. Changing the confidence
+threshold keeps existing IDs. Switching models or restarting playback clears the old
+tracks, trails and selection. Both views show the same calibration warnings.
 
 ## Fish position
 
