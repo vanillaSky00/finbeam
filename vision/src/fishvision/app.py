@@ -8,8 +8,7 @@ Three sources (camera, video, photo) share one feed, one x/y/z readout and one s
 controls (model, confidence, how z is worked out).
 """
 
-import threading
-import time
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 
@@ -22,13 +21,12 @@ from fishvision.fish_position import DEFAULT_FISH_LENGTH_CM, DEFAULT_HORIZONTAL_
 from fishvision.laser_panel import LaserControl, build_laser_panel, build_tank_edges
 from fishvision.link import PicLink
 from fishvision.main import CAMERA_BACKEND
-from fishvision.pipeline import FpsMeter, Pipeline
-from fishvision.tank import TankPoint, draw_tank, to_tank_point
-from fishvision.target import TargetLock, aim_point, draw_crosshair
+from fishvision.playback import Analysis, Analyzer, Playback
+from fishvision.tank import TankPoint
+from fishvision.target import aim_point
 
 DEPTH_FIXED = "固定距離（投影到魚缸前玻璃）"
 DEPTH_SIZE = "用魚的大小估（越小越遠）"
-VIDEO_MAX_FPS = 15
 MODELS = {
     "n（最快，但較容易漏魚）": "yolov8n-oiv7.pt",
     "s（較快，準度中等）": "yolov8s-oiv7.pt",
@@ -91,129 +89,16 @@ THEME = gr.themes.Base(
 )
 # As tall as the window allows with the settings below it still in view.
 FEED_HEIGHT = "clamp(300px, calc(100vh - 345px), 520px)"
-FOOTER_HINT = "red crosshair = target"
 
 
-class Analyzer:
-    """Keep the selection and trails local to one camera, video or photo."""
-
-    def __init__(self, settings: Settings, laser: LaserControl, aims_laser: bool):
-        self._laser = laser
-        self._aims_laser = aims_laser
-        self._pipeline = Pipeline(settings, show_positions=True)
-        self._lock = threading.Lock()
-        self._reset_selection()
-
-    def _reset_selection(self) -> None:
-        self._meter = FpsMeter()
-        self._target = TargetLock()
-
-    def restart(self) -> None:
-        with self._lock:
-            self._pipeline.restart()
-            self._reset_selection()
-
-    def next_fish(self) -> None:
-        with self._lock:
-            self._target.switch()
-
-    def analyze(self, rgb: np.ndarray, controls: Settings, still: bool):
-        """rgb frame in, (annotated rgb, target readout html) out."""
-        with self._lock:
-            return self._analyze(rgb, controls, still)
-
-    def _analyze(self, rgb: np.ndarray, controls: Settings, still: bool):
-        frame = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-        if self._pipeline.configure(controls):
-            self._reset_selection()
-        located = self._pipeline.locate_fish(frame, still=still)
-        height, width = frame.shape[:2]
-        # A photo has no next frame, so there is nothing to wait for.
-        target = self._target.choose(located, 0) if still else self._target.choose(located)
-        tank = self._laser.tank
-        in_tank = to_tank_point(aim_point(target), (width, height), tank) if target else None
-        if self._aims_laser:
-            self._laser.follow(in_tank)
-
-        fps = 0.0 if still else self._meter.tick()
-        canvas = self._pipeline.render(frame, located, fps, FOOTER_HINT)
-        draw_tank(canvas, tank)
-        if target is not None:
-            draw_crosshair(canvas, aim_point(target))
-        annotated = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
-        return annotated, _target_html(target, in_tank, located, self._target.track_id)
+def _display(result: Analysis) -> tuple[np.ndarray, str]:
+    return cv2.cvtColor(result.canvas, cv2.COLOR_BGR2RGB), _target_html(result)
 
 
-class LiveControls:
-    """Latest control values, so sliders moved during playback take effect on the next frame.
-
-    Also decides which source is playing. Two at once would fight over the feed and the
-    laser, so starting one ends the other at its next frame.
-    """
-
-    def __init__(self, settings: Settings):
-        self.defaults = settings
-        self.settings = settings
-        self.photo_tab_open = False
-        self.repeat_video = True
-        self.turn = object()
-
-    def take_turn(self) -> object:
-        self.turn = object()
-        return self.turn
-
-    def set(self, *raw) -> None:
-        self.settings = _controls(self.defaults, *raw)
-
-    def set_repeat(self, repeat: bool) -> None:
-        self.repeat_video = repeat
-
-
-def play(
-    capture: cv2.VideoCapture,
-    analyzer: Analyzer,
-    live: LiveControls,
-    turn: object,
-    max_fps: float | None,
-):
-    """Yield analysed frames until the source ends, the user stops it or another source starts."""
-    analyzer.restart()
-    min_gap = 1 / max_fps if max_fps else 0.0
-    try:
-        while live.turn is turn:
-            started = time.perf_counter()
-            grabbed, frame = capture.read()
-            if not grabbed:
-                return
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            result = analyzer.analyze(rgb, live.settings, still=False)
-            if live.turn is not turn:  # another source started meanwhile
-                return
-            yield result
-            time.sleep(max(0.0, min_gap - (time.perf_counter() - started)))
-    finally:
-        capture.release()
-
-
-def play_video(path: str, analyzer: Analyzer, live: LiveControls):
-    """Play a video file, over and over while "repeat" is ticked. Each pass tracks afresh."""
-    turn = live.take_turn()
-    while live.turn is turn:
-        played = False
-        for result in play(cv2.VideoCapture(path), analyzer, live, turn, VIDEO_MAX_FPS):
-            played = True
-            yield result
-        if not (played and live.repeat_video):  # an unreadable file must not loop forever
-            return
-
-
-def _target_html(
-    target: LocatedFish | None,
-    in_tank: TankPoint | None,
-    located: list[LocatedFish],
-    aimed_id: int | None,
-) -> str:
+def _target_html(result: Analysis) -> str:
+    target, located = result.target, result.located
     if target is None and located:
+        aimed_id = result.selected_id
         return (
             '<div class="readout readout--empty">'
             f'<p class="readout-title">等 #{aimed_id} 再出現</p>'
@@ -242,7 +127,7 @@ def _target_html(
         f'<p class="readout-title">瞄準 #{target.fish.track_id}</p>'
         f'<div class="axes">{axes}</div>'
         f'<p class="readout-note">畫面座標 ({x}, {y}) px，信心度 {target.fish.confidence:.2f}</p>'
-        f'<p class="readout-note">{_in_tank_text(in_tank)}</p>'
+        f'<p class="readout-note">{_in_tank_text(result.in_tank)}</p>'
         f"{_other_fish_html(located, target)}"
         "</div>"
     )
@@ -296,11 +181,11 @@ def _controls(
 def build_ui() -> gr.Blocks:
     settings = load_settings()
     laser = LaserControl(settings.tank, PicLink(settings.baud))
-    camera = Analyzer(settings, laser, aims_laser=True)
-    video = Analyzer(settings, laser, aims_laser=True)
-    photo = Analyzer(settings, laser, aims_laser=False)
+    camera = Analyzer(settings)
+    video = Analyzer(settings)
+    photo = Analyzer(settings)
     default_depth = settings.depth
-    live = LiveControls(settings)
+    live = Playback(settings, laser)
 
     with gr.Blocks(title="finbeam 找魚台", analytics_enabled=False) as ui:
         with gr.Row(elem_classes="masthead"):
@@ -435,29 +320,42 @@ def build_ui() -> gr.Blocks:
             fov,
         ]
 
+        def update_settings(*raw):
+            live.configure(_controls(settings, *raw))
+
         def run_camera(index, *raw):
-            capture = cv2.VideoCapture(int(index), CAMERA_BACKEND)
-            if not capture.isOpened():
-                raise gr.Error(f"打不開鏡頭 {int(index)}。{CAMERA_HINT_ZH}")
-            live.set(*raw)
-            yield from play(capture, camera, live, live.take_turn(), max_fps=None)
+            def open_camera():
+                capture = cv2.VideoCapture(int(index), CAMERA_BACKEND)
+                if not capture.isOpened():
+                    capture.release()
+                    raise gr.Error(f"打不開鏡頭 {int(index)}。{CAMERA_HINT_ZH}")
+                return capture
+
+            update_settings(*raw)
+            with closing(live.play(camera, open_camera)) as stream:
+                for result in stream:
+                    yield _display(result)
 
         def run_video(path, repeat_video, *raw):
             if not path:
                 raise gr.Error("先放一段影片，再按播放。")
-            live.set(*raw)
+            update_settings(*raw)
             live.set_repeat(repeat_video)
-            yield from play_video(path, video, live)
+            with closing(live.play(video, lambda: cv2.VideoCapture(path), video=True)) as stream:
+                for result in stream:
+                    yield _display(result)
 
         def run_photo(image, *raw):
-            if image is None or not live.photo_tab_open:
+            if image is None or live.active is not photo:
                 return gr.skip(), gr.skip()
-            return photo.analyze(image, _controls(settings, *raw), still=True)
+            bgr = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+            result = photo.analyze(bgr, _controls(settings, *raw), laser.tank, still=True)
+            return _display(result) if live.active is photo else (gr.skip(), gr.skip())
 
         camera_run = cam_start.click(
             run_camera, [cam_index, *control_inputs], outputs, show_progress="hidden"
         )
-        cam_stop.click(None, cancels=[camera_run])
+        cam_stop.click(lambda: live.stop(camera), cancels=[camera_run], queue=False)
         video_run = video_play.click(
             run_video,
             [video_in, repeat, *control_inputs],
@@ -468,16 +366,15 @@ def build_ui() -> gr.Blocks:
             trigger_mode="multiple",
             concurrency_limit=None,
         )
-        video_stop.click(None, cancels=[video_run])
+        video_stop.click(lambda: live.stop(video), cancels=[video_run], queue=False)
         repeat.change(live.set_repeat, repeat, None, queue=False)
 
         def show_photo(image, *raw):
-            live.photo_tab_open = True
-            live.take_turn()  # the camera or video must not overwrite the photo
+            live.start(photo)
             return run_photo(image, *raw)
 
         def leave_photo():
-            live.photo_tab_open = False
+            live.stop(photo)
 
         def new_photo(image, *raw):
             if image is not None:
@@ -485,11 +382,9 @@ def build_ui() -> gr.Blocks:
             return run_photo(image, *raw)
 
         def aim_at_next_fish(image, *raw):
-            if not live.photo_tab_open:
-                camera.next_fish()
-                video.next_fish()
-                return gr.skip(), gr.skip()
-            photo.next_fish()
+            active = live.active
+            if active is not None:
+                active.next_fish()
             return run_photo(image, *raw)
 
         next_fish.click(
@@ -500,7 +395,7 @@ def build_ui() -> gr.Blocks:
         video_tab.select(leave_photo, None, None, queue=False)
         photo_in.change(new_photo, [photo_in, *control_inputs], outputs)
         for control in control_inputs:
-            control.change(live.set, control_inputs, None, queue=False)
+            control.change(update_settings, control_inputs, None, queue=False)
             control.change(run_photo, [photo_in, *control_inputs], outputs)
     return ui
 

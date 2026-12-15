@@ -14,6 +14,14 @@ The panel loads a detector when a source first supplies a frame. Changing the co
 threshold keeps existing IDs. Switching models or restarting playback clears the old
 tracks, trails and selection. Both views show the same calibration warnings.
 
+`playback.Analyzer` returns the annotated frame and its measurements. Only
+`playback.Playback` forwards automatic positions, after checking that the frame
+still belongs to the active stream. Photos are preview only.
+
+Stopping playback, switching sources, losing the selected fish or disabling automatic
+updates discards any queued automatic position. A write already taken by the serial
+worker cannot be recalled. Manual updates remain queued when playback ends.
+
 ## Fish position
 
 Positions use a pinhole camera model, in cm, with the origin at the lens: **x** to the right, **y** up, **z** straight out of the lens.

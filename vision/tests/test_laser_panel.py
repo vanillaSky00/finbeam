@@ -75,6 +75,16 @@ def test_manual_position_survives_checkbox_update_and_end_of_stream():
     assert laser.link.pending == manual
 
 
+def test_frame_based_on_old_edges_cannot_replace_a_newer_position():
+    laser = laser_control()
+    laser.set_auto(True)
+    previous = laser.tank
+    laser.set_tank_percent(10, 90, 20, 70)
+    laser.follow(FISH, tank=laser.tank)
+    laser.follow(TankPoint(0.5, 0.5), tank=previous)
+    assert laser.link.sent == [FISH]
+
+
 def test_tank_edges_are_set_in_percent():
     laser = laser_control()
     laser.set_tank_percent(left=10, right=90, top=20, bottom=70)

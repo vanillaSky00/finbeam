@@ -29,10 +29,10 @@ class LaserControl:
                 self.link.cancel_pending()
             self.auto = auto
 
-    def follow(self, point: TankPoint | None) -> None:
-        """Called for every analysed frame; None when there is no fish in the tank."""
+    def follow(self, point: TankPoint | None, *, tank: TankEdges | None = None) -> None:
+        """Discard automatic updates when input ends or the tank changes mid-frame."""
         with self._lock:
-            if not self.auto:
+            if not self.auto or (tank is not None and tank != self.tank):
                 return
             if point is None:
                 self.link.cancel_pending()
