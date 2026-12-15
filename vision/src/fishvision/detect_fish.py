@@ -42,7 +42,7 @@ class FishDetector:
         self._model = YOLO(settings.model)
         self._class_ids = find_class_ids(self._model.names, settings.classes)
         self._settings = settings
-        self._device = "mps" if torch.backends.mps.is_available() else "cpu"
+        self._device = pick_device()
         self._low_score = min(0.1, settings.confidence)
         # Match by overlap and color. Low scores are common on moving tetras.
         self._tracker = ColorTracker(SimpleNamespace(
@@ -99,6 +99,13 @@ class FishDetector:
             TrackedFish(int(track_id), Box(left, top, right, bottom), score)
             for left, top, right, bottom, track_id, score, *_ in tracks.tolist()
         ]
+
+
+def pick_device() -> str:
+    """The fastest device here: NVIDIA GPU, then Apple GPU, then CPU."""
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
 def find_class_ids(model_names: dict[int, str], wanted: tuple[str, ...]) -> list[int]:
