@@ -28,9 +28,7 @@ SHIFT_PX_PER_FRAME = 8
 def moving_frames() -> list[np.ndarray]:
     """The bundled photo, shifted a little each frame so objects move."""
     photo = cv2.imread(str(ASSETS / "bus.jpg"))
-    return [
-        np.roll(photo, step * SHIFT_PX_PER_FRAME, axis=1) for step in range(FRAME_COUNT)
-    ]
+    return [np.roll(photo, step * SHIFT_PX_PER_FRAME, axis=1) for step in range(FRAME_COUNT)]
 
 
 @pytest.fixture(scope="module")
@@ -59,7 +57,4 @@ def test_track_ids_stay_the_same_across_frames(tracked_objects):
 
 def test_every_position_is_a_finite_distance_in_front_of_the_camera(tracked_objects):
     positions = [item.position for frame in tracked_objects for item in frame]
-    assert all(
-        math.isfinite(p.x_cm) and math.isfinite(p.y_cm) and p.z_cm > 0
-        for p in positions
-    )
+    assert all(math.isfinite(p.x_cm) and math.isfinite(p.y_cm) and p.z_cm > 0 for p in positions)

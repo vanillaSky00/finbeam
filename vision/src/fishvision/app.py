@@ -35,8 +35,8 @@ DEPTH_SIZE = "用魚的大小估（越小越遠）"
 VIDEO_MAX_FPS = 15
 MODELS = {
     "n（最快，但較容易漏魚）": "yolov8n-oiv7.pt",
-    "s（建議，速度和準度平衡）": "yolov8s-oiv7.pt",
-    "m（最準，但較慢）": "yolov8m-oiv7.pt",
+    "s（較快，準度中等）": "yolov8s-oiv7.pt",
+    "m（預設，最準但較慢）": "yolov8m-oiv7.pt",
 }
 NO_FISH_TEXT = "畫面裡沒找到魚。把信心度調低，或讓魚離鏡頭近一點。"
 CAMERA_HINT_ZH = (
@@ -95,13 +95,13 @@ class Analyzer:
         self._fish_settings = fish_settings
         self._detector = FishDetector(fish_settings)
         self._trail_frames = trail_frames
-        self._viewer = Viewer(trail_frames, warnings=[])
+        self._viewer = _viewer(trail_frames)
         self._meter = FpsMeter()
 
     def restart(self) -> None:
         """Call before a new video so IDs start at 1 and old trails disappear."""
         self._detector.reset_tracking()
-        self._viewer = Viewer(self._trail_frames, warnings=[])
+        self._viewer = _viewer(self._trail_frames)
         self._meter = FpsMeter()
 
     def analyze(self, rgb: np.ndarray, controls: Controls, still: bool):
@@ -128,6 +128,12 @@ class Analyzer:
         if model != self._fish_settings.model:
             self._fish_settings = replace(self._fish_settings, model=model)
             self._detector = FishDetector(self._fish_settings)
+
+
+def _viewer(trail_frames: int) -> Viewer:
+    viewer = Viewer(trail_frames, warnings=[])
+    viewer.show_positions = True  # the panel always shows x, y, z on the box
+    return viewer
 
 
 class LiveControls:
@@ -292,7 +298,7 @@ def build_ui() -> gr.Blocks:
                     value=settings.fish.confidence,
                     step=0.05,
                     label="信心度門檻",
-                    info="調低比較容易框到魚，但也比較容易框錯",
+                    info="開始追蹤一隻魚需要的分數。調低比較容易框到魚，但也比較容易框錯",
                 )
                 model = gr.Dropdown(
                     list(MODELS),

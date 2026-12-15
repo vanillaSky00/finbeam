@@ -101,10 +101,7 @@ def test_configured_apparent_size_uses_given_length():
 
 def test_warnings_when_nothing_configured():
     warnings = calibration_warnings(settings_with(depth=None, fov_deg=None))
-    assert [w.split(":")[0] for w in warnings] == [
-        "z not configured",
-        "lens not calibrated",
-    ]
+    assert [w.split(":")[0] for w in warnings] == ["z not configured", "lens not calibrated"]
 
 
 def test_no_warnings_when_everything_configured():

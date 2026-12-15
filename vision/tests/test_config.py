@@ -34,9 +34,7 @@ def test_empty_fov_means_not_calibrated(tmp_path):
 
 
 def test_fixed_depth_is_read(tmp_path):
-    settings = load_settings(
-        write_config(tmp_path, "depth: {method: fixed, distance_cm: 40}\n")
-    )
+    settings = load_settings(write_config(tmp_path, "depth: {method: fixed, distance_cm: 40}\n"))
     assert settings.depth == DepthSettings(method=DepthMethod.FIXED, distance_cm=40)
 
 

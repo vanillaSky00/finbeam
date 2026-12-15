@@ -25,6 +25,9 @@ class FishSettings:
     model: str
     classes: tuple[str, ...]
     confidence: float
+    image_size: int = 640
+    swap_red_blue: bool = False
+    stationary_frames: int = 0
 
 
 @dataclass(frozen=True)
@@ -67,10 +70,16 @@ def _camera_settings(raw: dict) -> CameraSettings:
 
 
 def _fish_settings(raw: dict) -> FishSettings:
+    stationary_frames = int(raw.get("stationary_frames", 0))
+    if stationary_frames < 0:
+        raise ValueError("fish.stationary_frames must be non-negative")
     return FishSettings(
+        stationary_frames=stationary_frames,
         model=raw["model"],
         classes=tuple(raw["classes"]),
         confidence=float(raw["confidence"]),
+        image_size=int(raw.get("image_size", 640)),
+        swap_red_blue=raw.get("swap_red_blue", False),
     )
 
 
@@ -80,9 +89,7 @@ def _depth_settings(raw: dict | None) -> DepthSettings | None:
     method = _depth_method(raw.get("method"))
     required = "distance_cm" if method is DepthMethod.FIXED else "fish_length_cm"
     if raw.get(required) is None:
-        raise ValueError(
-            f"depth method '{method.value}' needs depth.{required} in config.yaml"
-        )
+        raise ValueError(f"depth method '{method.value}' needs depth.{required} in config.yaml")
     return DepthSettings(
         method=method,
         distance_cm=raw.get("distance_cm"),

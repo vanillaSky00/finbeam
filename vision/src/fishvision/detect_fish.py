@@ -1,16 +1,15 @@
 """Fish model and tracking: frame -> fish with a stable track ID and a box."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from types import SimpleNamespace
 
+import cv2
 import numpy as np
+import torch
 from ultralytics import YOLO
 
 from fishvision.config import FishSettings
-
-TRACKER = "bytetrack.yaml"
-# "Fish" and "Goldfish" often both fire on the same fish; merge overlapping boxes
-# across classes so each fish is counted once.
-MERGE_ACROSS_CLASSES = True
+from fishvision.tracking import CenterSmoother, ColorTracker, StationaryFilter
 
 
 @dataclass(frozen=True)
@@ -42,56 +41,64 @@ class FishDetector:
     def __init__(self, settings: FishSettings):
         self._model = YOLO(settings.model)
         self._class_ids = find_class_ids(self._model.names, settings.classes)
-        self.confidence = settings.confidence
+        self._settings = settings
+        self._device = "mps" if torch.backends.mps.is_available() else "cpu"
+        self._low_score = min(0.1, settings.confidence)
+        # Match by overlap and color. Low scores are common on moving tetras.
+        self._tracker = ColorTracker(SimpleNamespace(
+            track_high_thresh=settings.confidence,
+            new_track_thresh=settings.confidence,
+            track_low_thresh=self._low_score,
+            match_thresh=0.8,
+            track_buffer=10,
+            fuse_score=False,
+        ))
+        self.reset_tracking()
 
-    def track(self, frame: np.ndarray) -> list[TrackedFish]:
-        """Find fish in one frame. Call once per frame, in order, so IDs carry over."""
-        result = self._model.track(
-            frame,
-            persist=True,
-            tracker=TRACKER,
-            classes=self._class_ids,
-            conf=self.confidence,
-            agnostic_nms=MERGE_ACROSS_CLASSES,
-            verbose=False,
-        )[0]
-        boxes = result.boxes
-        if boxes.id is None:
-            return []
-        return [
-            TrackedFish(track_id=track_id, box=Box(*corners), confidence=confidence)
-            for track_id, corners, confidence in zip(
-                boxes.id.int().tolist(),
-                boxes.xyxy.tolist(),
-                boxes.conf.tolist(),
-                strict=True,
-            )
-        ]
+    @property
+    def confidence(self) -> float:
+        return self._settings.confidence
 
-    def detect(self, frame: np.ndarray) -> list[TrackedFish]:
-        """Find fish in a single still image. No tracking: IDs are 1, 2, 3... per image."""
-        result = self._model.predict(
-            frame,
-            classes=self._class_ids,
-            conf=self.confidence,
-            agnostic_nms=MERGE_ACROSS_CLASSES,
-            verbose=False,
-        )[0]
-        return [
-            TrackedFish(track_id=number, box=Box(*corners), confidence=confidence)
-            for number, (corners, confidence) in enumerate(
-                zip(
-                    result.boxes.xyxy.tolist(), result.boxes.conf.tolist(), strict=True
-                ),
-                start=1,
-            )
-        ]
+    @confidence.setter
+    def confidence(self, value: float) -> None:
+        """Change the score needed to start a track; existing tracks and IDs are kept."""
+        self._settings = replace(self._settings, confidence=value)
+        self._low_score = min(0.1, value)
+        args = self._tracker.args
+        args.track_high_thresh = args.new_track_thresh = value
+        args.track_low_thresh = self._low_score
 
     def reset_tracking(self) -> None:
-        """Forget all track IDs, e.g. before starting a new video."""
-        predictor = self._model.predictor
-        for tracker in getattr(predictor, "trackers", None) or []:
-            tracker.reset()
+        """Forget all tracks so IDs restart at 1, e.g. before a new video."""
+        self._tracker.reset()
+        self._stationary = StationaryFilter(self._settings.stationary_frames)
+        self._smoother = CenterSmoother()
+
+    def detect(self, frame: np.ndarray) -> list[TrackedFish]:
+        """Find fish in a single still image: a fresh track() call, so IDs start at 1."""
+        self.reset_tracking()
+        return self.track(frame)
+
+    def track(self, frame: np.ndarray) -> list[TrackedFish]:
+        """Find fish in consecutive OpenCV frames, retaining IDs across calls."""
+        if self._settings.swap_red_blue:
+            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        result = self._model.predict(
+            frame,
+            device=self._device,
+            imgsz=self._settings.image_size,
+            classes=self._class_ids,
+            agnostic_nms=True,  # Fish and Goldfish can describe the same animal.
+            conf=self._low_score,
+            verbose=False,
+        )[0]
+        tracks = self._tracker.update(result.boxes.cpu().numpy(), frame)
+        tracks = self._stationary.visible(tracks, frame)
+        tracks = self._smoother.apply(tracks)
+        return [
+            TrackedFish(int(track_id), Box(left, top, right, bottom), score)
+            for left, top, right, bottom, track_id, score, *_ in tracks.tolist()
+        ]
 
 
 def find_class_ids(model_names: dict[int, str], wanted: tuple[str, ...]) -> list[int]:
@@ -99,7 +106,5 @@ def find_class_ids(model_names: dict[int, str], wanted: tuple[str, ...]) -> list
     ids = {name: class_id for class_id, name in model_names.items()}
     unknown = [name for name in wanted if name not in ids]
     if unknown:
-        raise ValueError(
-            f"model has no class named {unknown}; check fish.classes in config.yaml"
-        )
+        raise ValueError(f"model has no class named {unknown}; check fish.classes in config.yaml")
     return [ids[name] for name in wanted]

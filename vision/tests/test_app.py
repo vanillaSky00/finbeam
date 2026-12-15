@@ -34,7 +34,7 @@ class FakeAnalyzer:
 def live_controls(confidence: float) -> LiveControls:
     live = LiveControls()
     live.set(
-        "s（建議，速度和準度平衡）",
+        "m（預設，最準但較慢）",
         confidence,
         "固定距離（魚都差不多遠）",
         40,
