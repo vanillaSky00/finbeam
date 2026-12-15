@@ -2,7 +2,7 @@ import numpy as np
 
 from fishvision.detect_fish import Box, TrackedFish
 from fishvision.fish_position import LocatedFish, Position
-from fishvision.target import aim_point, choose_target, draw_crosshair
+from fishvision.target import PATIENCE_FRAMES, TargetLock, aim_point, draw_crosshair
 
 ORIGIN = Position(0.0, 0.0, 30.0)
 
@@ -15,12 +15,46 @@ SMALL_SURE_CORNER = fish(1, Box(0, 0, 10, 10), 0.9)
 BIG_UNSURE_MIDDLE = fish(2, Box(80, 30, 120, 70), 0.4)
 
 
+BOTH = [BIG_UNSURE_MIDDLE, SMALL_SURE_CORNER]
+
+
 def test_no_fish_means_no_target():
-    assert choose_target([]) is None
+    assert TargetLock().choose([]) is None
 
 
-def test_extra_box_loses_to_the_most_confident_fish():
-    assert choose_target([BIG_UNSURE_MIDDLE, SMALL_SURE_CORNER]) is SMALL_SURE_CORNER
+def test_first_target_is_the_most_confident_fish():
+    assert TargetLock().choose(BOTH) is SMALL_SURE_CORNER
+
+
+def test_stays_on_the_same_fish_when_another_becomes_more_confident():
+    lock = TargetLock()
+    lock.choose([BIG_UNSURE_MIDDLE])
+    assert lock.choose(BOTH) is BIG_UNSURE_MIDDLE
+
+
+def test_switch_goes_through_the_fish_and_back_to_the_first():
+    lock = TargetLock()
+    lock.choose(BOTH)
+    lock.switch()
+    assert lock.choose(BOTH) is BIG_UNSURE_MIDDLE
+    assert lock.choose(BOTH) is BIG_UNSURE_MIDDLE
+    lock.switch()
+    assert lock.choose(BOTH) is SMALL_SURE_CORNER
+
+
+def test_waits_for_a_hidden_fish_then_takes_another():
+    lock = TargetLock()
+    lock.choose(BOTH)
+    for _ in range(PATIENCE_FRAMES):
+        assert lock.choose([BIG_UNSURE_MIDDLE]) is None
+    assert lock.choose([BIG_UNSURE_MIDDLE]) is BIG_UNSURE_MIDDLE
+
+
+def test_hidden_fish_that_returns_is_still_the_target():
+    lock = TargetLock()
+    lock.choose(BOTH)
+    lock.choose([BIG_UNSURE_MIDDLE])
+    assert lock.choose(BOTH) is SMALL_SURE_CORNER
 
 
 def test_aim_point_is_box_center():

@@ -1,6 +1,7 @@
 import numpy as np
+import pytest
 
-from fishvision.app import LiveControls, play, play_video
+from fishvision.app import LiveControls, build_ui, play, play_video
 
 
 class FakeCapture:
@@ -98,3 +99,10 @@ def test_repeating_video_does_not_come_back_after_another_source_starts(monkeypa
     next(video)
     live.take_turn()
     assert list(video) == []
+
+
+@pytest.mark.slow
+def test_playing_again_does_not_wait_for_the_video_already_playing():
+    video = next(fn for fn in build_ui().fns.values() if fn.name == "run_video")
+    assert video.concurrency_limit is None
+    assert video.trigger_mode == "multiple"

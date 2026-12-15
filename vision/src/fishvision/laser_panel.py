@@ -40,39 +40,32 @@ class LaserControl:
         self.tank = TankEdges(left / 100, top / 100, right / 100, bottom / 100)
 
 
-def build_laser_panel(laser: LaserControl, ui: gr.Blocks) -> None:
-    with gr.Accordion("雷射控制", open=True):
+def build_laser_panel(laser: LaserControl, ui: gr.Blocks) -> gr.Button:
+    """Returns the "next fish" button: which fish there are is up to the caller."""
+    with gr.Accordion("雷射控制", open=True, elem_classes="laser"):
         status = gr.HTML(lambda: status_html(laser))
-        port = gr.Dropdown(_port_choices(), value=SIMULATED_PORT, label="COM port")
-        with gr.Row(elem_classes="actions"):
-            connect = gr.Button("連線", variant="primary", min_width=80)
-            disconnect = gr.Button("斷線", min_width=80)
-            rescan = gr.Button("重新掃描", min_width=80)
-        auto = gr.Checkbox(
-            value=lambda: laser.auto,  # a reloaded page must show the real state
-            label="自動瞄準",
-            info="鏡頭或影片播放時，一直送出魚的位置。沒看到魚就不送",
-        )
         with gr.Row():
-            x = _position_input("X 位置", "0 最左，1 最右")
-            y = _position_input("Y 位置", "0 最上，1 最下")
-        with gr.Row(elem_classes="actions"):
-            send = gr.Button("送出位置", min_width=80)
-            center = gr.Button("送魚缸中心", min_width=80)
-    with gr.Accordion("魚缸範圍", open=False):
-        gr.HTML(
-            '<p class="footnote">魚缸四邊在畫面中的位置（%），要對準魚缸正面玻璃的邊。'
-            "畫面上會畫藍框。</p>"
-        )
-        edges = [
-            gr.Slider(0, 100, step=0.5, label=label, value=lambda read=read: read(laser.tank) * 100)
-            for label, read in (
-                ("左邊", lambda tank: tank.left),
-                ("右邊", lambda tank: tank.right),
-                ("上面", lambda tank: tank.top),
-                ("下面", lambda tank: tank.bottom),
+            with gr.Column(min_width=200):
+                port = gr.Dropdown(_port_choices(), value=SIMULATED_PORT, label="COM port")
+                with gr.Row(elem_classes="actions"):
+                    connect = gr.Button("連線", variant="primary", min_width=50)
+                    disconnect = gr.Button("斷線", min_width=50)
+                    rescan = gr.Button("重新掃描", min_width=80)
+            with gr.Column(min_width=200):
+                with gr.Row():
+                    x = _position_input("X（0 左，1 右）")
+                    y = _position_input("Y（0 上，1 下）")
+                with gr.Row(elem_classes="actions"):
+                    send = gr.Button("送出位置", min_width=80)
+                    center = gr.Button("送魚缸中心", min_width=80)
+        with gr.Row(elem_classes="actions aim"):
+            auto = gr.Checkbox(
+                value=lambda: laser.auto,  # a reloaded page must show the real state
+                label="自動瞄準",
+                info="播放時一直送出瞄準的那隻魚的位置",
+                min_width=200,
             )
-        ]
+            next_fish = gr.Button("換下一隻魚", min_width=120)
 
     def open_link(name):
         try:
@@ -101,11 +94,33 @@ def build_laser_panel(laser: LaserControl, ui: gr.Blocks) -> None:
     center.click(lambda: (0.5, 0.5), None, [x, y], show_progress="hidden").then(
         send_by_hand, [x, y], auto, show_progress="hidden"
     )
-    for edge in edges:
-        edge.change(laser.set_tank_percent, edges, None, trigger_mode="always_last")
     gr.Timer(STATUS_REFRESH_S).tick(
         lambda: status_html(laser), None, status, show_progress="hidden", queue=False
     )
+    return next_fish
+
+
+def build_tank_edges(laser: LaserControl) -> None:
+    gr.HTML('<p class="footnote">拉到藍框對準魚缸正面玻璃的四邊（%）。</p>')
+    with gr.Row(elem_classes="edges"):
+        edges = [
+            gr.Slider(
+                0,
+                100,
+                step=0.5,
+                label=label,
+                value=lambda read=read: read(laser.tank) * 100,
+                min_width=180,
+            )
+            for label, read in (
+                ("左邊", lambda tank: tank.left),
+                ("右邊", lambda tank: tank.right),
+                ("上面", lambda tank: tank.top),
+                ("下面", lambda tank: tank.bottom),
+            )
+        ]
+    for edge in edges:
+        edge.change(laser.set_tank_percent, edges, None, trigger_mode="always_last")
 
 
 def status_html(laser: LaserControl) -> str:
@@ -131,7 +146,7 @@ def _port_choices() -> list[tuple[str, str]]:
     return [("模擬模式（不用接硬體）", SIMULATED_PORT), *found]
 
 
-def _position_input(label: str, info: str) -> gr.Number:
+def _position_input(label: str) -> gr.Number:
     return gr.Number(
-        value=0.5, minimum=0, maximum=1, step=0.05, label=label, info=info, min_width=100
+        value=0.5, minimum=0, maximum=1, step=0.05, label=label, min_width=100
     )
