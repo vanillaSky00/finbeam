@@ -4,16 +4,21 @@ Finbeam tracks aquarium fish from a laptop camera or a recorded video. The viewe
 
 [Run the fish tracker](vision/README.md#quick-start) · [Calibrate the camera](vision/src/fishvision/calibration/README.md) · [View tracking results](docs/tracking-test.md)
 
+## Quick start
+
+Install [uv](https://docs.astral.sh/uv/), then run from the repository root.
+
+```sh
+cd vision
+uv sync
+uv run fish-detect
+```
+
+Press **Q** to close the viewer. To use a recording, run `uv run fish-detect --source tank.mp4` from `vision/`. See the [vision guide](vision/README.md) for camera permissions, controls, and settings.
+
 ## How it works
 
-```mermaid
-flowchart LR
-    input["Camera or video"] --> detect["Detect fish with YOLO"]
-    detect --> track["Assign IDs with ByteTrack"]
-    track --> view["Show positions and trails"]
-    track -.-> check["Check for simulated parasites"]
-    check -.-> pic["Send results to a PIC18F4520"]
-```
+![Finbeam fish detection and tracking pipeline](docs/assets/svg/fish-pipeline.svg)
 
 The dotted path shows planned work. Finbeam will look for a small dark marker on a tracked fish and check that it persists across frames before reporting it to the microcontroller.
 
