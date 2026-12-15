@@ -1,6 +1,7 @@
 """The laser section of fish-ui: serial connection, auto-aim, manual positions, tank edges."""
 
 import html
+import threading
 
 import gradio as gr
 import serial
@@ -20,24 +21,37 @@ class LaserControl:
         self.link = link
         self.tank = tank
         self.auto = False
+        self._lock = threading.Lock()
 
     def set_auto(self, auto: bool) -> None:
-        self.auto = auto
+        with self._lock:
+            if self.auto and not auto:
+                self.link.cancel_pending()
+            self.auto = auto
 
     def follow(self, point: TankPoint | None) -> None:
         """Called for every analysed frame; None when there is no fish in the tank."""
-        if self.auto and point is not None:
-            self.link.send(point)
+        with self._lock:
+            if not self.auto:
+                return
+            if point is None:
+                self.link.cancel_pending()
+            else:
+                self.link.send(point)
 
     def send_by_hand(self, point: TankPoint) -> None:
         """Manual positions win: auto-aim would overwrite them on the next frame."""
-        self.auto = False
-        self.link.send(point)
+        with self._lock:
+            self.auto = False
+            self.link.send(point)
 
     def set_tank_percent(self, left: float, right: float, top: float, bottom: float) -> None:
         if right - left < MIN_TANK_PERCENT or bottom - top < MIN_TANK_PERCENT:
             raise gr.Error("魚缸範圍不對：右邊要大於左邊，下面要大於上面。")
-        self.tank = TankEdges(left / 100, top / 100, right / 100, bottom / 100)
+        with self._lock:
+            self.tank = TankEdges(left / 100, top / 100, right / 100, bottom / 100)
+            if self.auto:
+                self.link.cancel_pending()
 
 
 def build_laser_panel(laser: LaserControl, ui: gr.Blocks) -> gr.Button:

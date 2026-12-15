@@ -97,10 +97,15 @@ class PicLink:
     def send(self, point: TankPoint) -> None:
         """Queue this position, replacing one not yet sent. Ignored when not connected."""
         with self._changed:
-            if self._status.port is None:
+            if self._status.port is None or self._stop.is_set():
                 return
             self._wanted = point
             self._changed.notify_all()
+
+    def cancel_pending(self) -> None:
+        """Drop queued data. A write already taken by the worker cannot be recalled."""
+        with self._changed:
+            self._wanted = None
 
     def _run(self, port: Port, stop: threading.Event) -> None:
         try:
@@ -115,7 +120,9 @@ class PicLink:
                 self._status = replace(self._status, sent=text.strip())
                 self._listen(port, stop)
         except (serial.SerialException, OSError) as error:
-            self._status = LinkStatus(error=str(error))  # e.g. the adapter was unplugged
+            with self._changed:
+                self._wanted = None
+                self._status = LinkStatus(error=str(error))
         finally:
             port.close()
 

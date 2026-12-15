@@ -68,6 +68,23 @@ def test_only_the_newest_position_is_sent_after_the_pause():
     assert port.messages == [b"0.000,0.000\n", b"0.900,0.000\n"]
 
 
+def test_cancel_discards_queued_data_and_keeps_the_connection_open():
+    port = RecordingPic()
+    link = connected(port)
+    try:
+        link.send(TankPoint(0.1, 0.1))
+        wait_for(lambda: link.status.received)
+        link.send(TankPoint(0.2, 0.2))
+        link.cancel_pending()
+        time.sleep(0.2)
+        assert len(port.messages) == 1
+        link.send(TankPoint(0.3, 0.3))
+        wait_for(lambda: len(port.messages) == 2)
+        assert port.messages[-1] == b"0.300,0.300\n"
+    finally:
+        link.disconnect()
+
+
 def test_a_pic_that_never_answers_still_gets_positions():
     port = SilentPic()
     link = connected(port)
