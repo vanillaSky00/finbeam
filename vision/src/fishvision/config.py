@@ -43,12 +43,13 @@ class ViewSettings:
 
 
 @dataclass(frozen=True)
-class LaserOffset:
-    """Where the gimbal sits relative to the lens: right, up and towards the tank."""
+class TankEdges:
+    """The tank's front glass in the picture, as fractions of its width and height."""
 
-    x_cm: float = 0.0
-    y_cm: float = 0.0
-    z_cm: float = 0.0
+    left: float = 0.0
+    top: float = 0.0
+    right: float = 1.0
+    bottom: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,8 @@ class Settings:
     fish: FishSettings
     depth: DepthSettings | None
     view: ViewSettings
-    laser_offset: LaserOffset = LaserOffset()
+    tank: TankEdges = TankEdges()
+    baud: int = 1200
 
 
 def load_settings(path: Path = CONFIG_PATH) -> Settings:
@@ -68,7 +70,8 @@ def load_settings(path: Path = CONFIG_PATH) -> Settings:
         fish=_fish_settings(raw["fish"]),
         depth=_depth_settings(raw.get("depth")),
         view=ViewSettings(trail_frames=int(raw["view"]["trail_frames"])),
-        laser_offset=_laser_offset(raw.get("laser")),
+        tank=_tank_edges(raw.get("tank")),
+        baud=int((raw.get("serial") or {}).get("baud", 1200)),
     )
 
 
@@ -94,13 +97,11 @@ def _fish_settings(raw: dict) -> FishSettings:
     )
 
 
-def _laser_offset(raw: dict | None) -> LaserOffset:
-    offset = (raw or {}).get("offset_cm") or {}
-    return LaserOffset(
-        x_cm=float(offset.get("x", 0)),
-        y_cm=float(offset.get("y", 0)),
-        z_cm=float(offset.get("z", 0)),
-    )
+def _tank_edges(raw: dict | None) -> TankEdges:
+    edges = TankEdges(**{name: float(value) for name, value in (raw or {}).items()})
+    if not (0 <= edges.left < edges.right <= 1 and 0 <= edges.top < edges.bottom <= 1):
+        raise ValueError("tank edges must be fractions from 0 to 1, with left < right, top < bottom")
+    return edges
 
 
 def _depth_settings(raw: dict | None) -> DepthSettings | None:

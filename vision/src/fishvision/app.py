@@ -8,7 +8,6 @@ controls (model, confidence, how z is worked out).
 """
 
 import time
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -28,7 +27,9 @@ from fishvision.fish_position import (
     locate,
 )
 from fishvision.laser_panel import LaserControl, build_laser_panel
+from fishvision.link import PicLink
 from fishvision.main import CAMERA_BACKEND, FpsMeter
+from fishvision.tank import TankPoint, draw_tank, to_tank_point
 from fishvision.target import aim_point, choose_target, draw_crosshair
 from fishvision.viewer import Viewer
 
@@ -97,9 +98,11 @@ class Analyzer:
         self,
         fish_settings: FishSettings,
         trail_frames: int,
-        on_target: Callable[[LocatedFish | None], None] = lambda target: None,
+        laser: LaserControl,
+        aims_laser: bool,
     ):
-        self._on_target = on_target
+        self._laser = laser
+        self._aims_laser = aims_laser
         self._fish_settings = fish_settings
         self._detector = FishDetector(fish_settings)
         self._trail_frames = trail_frames
@@ -124,14 +127,18 @@ class Analyzer:
             LocatedFish(fish, locate(fish.box, lens, controls.depth)) for fish in found
         ]
         target = choose_target(located)
-        self._on_target(target)
+        tank = self._laser.tank
+        in_tank = to_tank_point(aim_point(target), (width, height), tank) if target else None
+        if self._aims_laser:
+            self._laser.follow(in_tank)
 
         fps = 0.0 if still else self._meter.tick()
         canvas = self._viewer.render(frame, located, fps, FOOTER_HINT)
+        draw_tank(canvas, tank)
         if target is not None:
             draw_crosshair(canvas, aim_point(target))
         annotated = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
-        return annotated, _target_html(target, len(located))
+        return annotated, _target_html(target, in_tank, len(located))
 
     def _use_model(self, model: str) -> None:
         if model != self._fish_settings.model:
@@ -207,7 +214,7 @@ def play_video(path: str, analyzer: Analyzer, live: LiveControls):
             return
 
 
-def _target_html(target: LocatedFish | None, boxes: int) -> str:
+def _target_html(target: LocatedFish | None, in_tank: TankPoint | None, boxes: int) -> str:
     if target is None:
         return (
             '<div class="readout readout--empty"><p class="readout-title">沒有目標</p>'
@@ -230,9 +237,16 @@ def _target_html(target: LocatedFish | None, boxes: int) -> str:
         f'<p class="readout-title">瞄準 #{target.fish.track_id}</p>'
         f'<div class="axes">{axes}</div>'
         f'<p class="readout-note">畫面座標 ({x}, {y}) px，信心度 {target.fish.confidence:.2f}</p>'
+        f'<p class="readout-note">{_in_tank_text(in_tank)}</p>'
         f"{_extra_boxes_warning(boxes)}"
         "</div>"
     )
+
+
+def _in_tank_text(in_tank: TankPoint | None) -> str:
+    if in_tank is None:
+        return "在魚缸範圍外，不會送給 PIC"
+    return f"在魚缸中的位置 ({in_tank.x:.2f}, {in_tank.y:.2f})"
 
 
 def _extra_boxes_warning(boxes: int) -> str:
@@ -268,10 +282,10 @@ def _controls(
 def build_ui() -> gr.Blocks:
     settings = load_settings()
     trail = settings.view.trail_frames
-    laser = LaserControl(settings.laser_offset)
-    camera = Analyzer(settings.fish, trail, laser.follow)
-    video = Analyzer(settings.fish, trail, laser.follow)
-    photo = Analyzer(settings.fish, trail)
+    laser = LaserControl(settings.tank, PicLink(settings.baud))
+    camera = Analyzer(settings.fish, trail, laser, aims_laser=True)
+    video = Analyzer(settings.fish, trail, laser, aims_laser=True)
+    photo = Analyzer(settings.fish, trail, laser, aims_laser=False)
     default_depth = settings.depth
     live = LiveControls()
 

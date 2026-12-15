@@ -6,7 +6,7 @@ from fishvision.config import (
     CONFIG_PATH,
     DepthMethod,
     DepthSettings,
-    LaserOffset,
+    TankEdges,
     load_settings,
 )
 
@@ -59,7 +59,15 @@ def test_unknown_depth_method_is_rejected(tmp_path):
         load_settings(write_config(tmp_path, "depth: {method: sonar}\n"))
 
 
-def test_laser_offset_is_read_and_defaults_to_zero(tmp_path):
-    settings = load_settings(write_config(tmp_path, "laser: {offset_cm: {x: 4, y: -2.5}}\n"))
-    assert settings.laser_offset == LaserOffset(x_cm=4, y_cm=-2.5, z_cm=0)
-    assert load_settings(write_config(tmp_path, "")).laser_offset == LaserOffset()
+def test_tank_edges_and_baud_are_read_with_defaults(tmp_path):
+    raw = "tank: {left: 0.1, right: 0.9}\nserial: {baud: 9600}\n"
+    settings = load_settings(write_config(tmp_path, raw))
+    assert settings.tank == TankEdges(left=0.1, top=0, right=0.9, bottom=1)
+    assert settings.baud == 9600
+    defaults = load_settings(write_config(tmp_path, "serial: {}\n"))
+    assert (defaults.tank, defaults.baud) == (TankEdges(), 1200)
+
+
+def test_crossed_tank_edges_are_rejected(tmp_path):
+    with pytest.raises(ValueError, match="left < right"):
+        load_settings(write_config(tmp_path, "tank: {left: 0.9, right: 0.1}\n"))

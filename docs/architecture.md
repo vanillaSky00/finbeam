@@ -27,24 +27,18 @@ Refraction through the glass and water is ignored, so positions inside the tank 
 
 ## Aiming
 
-The laser aims at the centre of the fish's box. `camera_to_laser.aim_angles` subtracts `laser.offset_cm` (the gimbal's position measured from the lens) from the fish's position, then works out the gimbal angles. The X servo rides on the Y servo's arm, so with `x`, `y`, `z` measured from the gimbal:
+The laser aims at the centre of the fish's box. The laptop sends where that point lies in the tank's front glass, and the PIC turns it into servo angles with `coords2angle()` (`lib/coords2angle.h` on the `map-coordinates-to-angles` branch).
 
-- `Y = atan2(y, z)`
-- `X = atan2(x, sqrt(y² + z²))`
-
-This assumes that the laser at `0,0` points the same way as the camera.
+`tank.to_tank_point` divides by the tank's rectangle in the picture (`tank` in `config.yaml`, or "魚缸範圍" in fish-ui): `x = (pixel_x - left) / width`, `y = (pixel_y - top) / height`. Both run from 0 to 1, with `(0, 0)` at the top left. Nothing is sent when the fish is outside the rectangle. The camera must face the glass straight on.
 
 ## Serial protocol
 
-1200 baud, 8N1, matching `firmware/gimbal/example/main.c` on the `feat/gimbal` branch.
+**Proposed by the laptop side, not yet agreed with the firmware.** The text is built in `link.message`; the baud rate is `serial.baud` in `config.yaml`.
 
-| Direction | Text | Meaning |
-|---|---|---|
-| Laptop to PIC | `12,-5\n` | Move to X = 12, Y = -5. Whole degrees, -90 to 90 |
-| PIC to laptop | `X=12 Y=-5\r\n` | Moved. The PIC also echoes the command and prints its prompt |
-| PIC to laptop | `ERR: ...\r\n` | Not understood or out of range |
-
-The PIC cannot receive while it prints, so `link.GimbalLink` waits for the prompt before it sends again, about twice a second at most. Angles that arrive in between replace each other, so only the newest is sent. There is no command to switch the laser on or off.
+- 1200 baud, 8N1
+- Laptop to PIC: `0.750,0.250\n`, the x and y position with three decimals
+- At most one message every 0.5 s. Positions in between replace each other, so only the newest is sent.
+- PIC to laptop: optional. fish-ui shows the last line as it is.
 
 ## Wiring
 
