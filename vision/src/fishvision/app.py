@@ -146,12 +146,21 @@ def _viewer(trail_frames: int) -> Viewer:
 
 
 class LiveControls:
-    """Latest control values, so sliders moved during playback take effect on the next frame."""
+    """Latest control values, so sliders moved during playback take effect on the next frame.
+
+    Also decides which source is playing. Two at once would fight over the feed and the
+    laser, so starting one ends the other at its next frame.
+    """
 
     def __init__(self):
         self.raw: tuple = ()
         self.photo_tab_open = False
         self.repeat_video = True
+        self.turn = object()
+
+    def take_turn(self) -> object:
+        self.turn = object()
+        return self.turn
 
     def set(self, *raw) -> None:
         self.raw = raw
@@ -164,19 +173,23 @@ def play(
     capture: cv2.VideoCapture,
     analyzer: Analyzer,
     live: LiveControls,
+    turn: object,
     max_fps: float | None,
 ):
-    """Yield analysed frames from a camera or video until it ends or the user presses stop."""
+    """Yield analysed frames until the source ends, the user stops it or another source starts."""
     analyzer.restart()
     min_gap = 1 / max_fps if max_fps else 0.0
     try:
-        while True:
+        while live.turn is turn:
             started = time.perf_counter()
             grabbed, frame = capture.read()
             if not grabbed:
                 return
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            yield analyzer.analyze(rgb, _controls(*live.raw), still=False)
+            result = analyzer.analyze(rgb, _controls(*live.raw), still=False)
+            if live.turn is not turn:  # another source started meanwhile
+                return
+            yield result
             time.sleep(max(0.0, min_gap - (time.perf_counter() - started)))
     finally:
         capture.release()
@@ -184,9 +197,10 @@ def play(
 
 def play_video(path: str, analyzer: Analyzer, live: LiveControls):
     """Play a video file, over and over while "repeat" is ticked. Each pass tracks afresh."""
-    while True:
+    turn = live.take_turn()
+    while live.turn is turn:
         played = False
-        for result in play(cv2.VideoCapture(path), analyzer, live, VIDEO_MAX_FPS):
+        for result in play(cv2.VideoCapture(path), analyzer, live, turn, VIDEO_MAX_FPS):
             played = True
             yield result
         if not (played and live.repeat_video):  # an unreadable file must not loop forever
@@ -396,7 +410,7 @@ def build_ui() -> gr.Blocks:
             if not capture.isOpened():
                 raise gr.Error(f"打不開鏡頭 {int(index)}。{CAMERA_HINT_ZH}")
             live.set(*raw)
-            yield from play(capture, camera, live, max_fps=None)
+            yield from play(capture, camera, live, live.take_turn(), max_fps=None)
 
         def run_video(path, repeat_video, *raw):
             if not path:
@@ -421,13 +435,11 @@ def build_ui() -> gr.Blocks:
             show_progress="hidden",
         )
         video_stop.click(None, cancels=[video_run])
-        # A repeating video never ends by itself, so stop it before another source takes the feed.
-        cam_start.click(None, cancels=[video_run])
-        photo_tab.select(None, cancels=[video_run])
         repeat.change(live.set_repeat, repeat, None, queue=False)
 
         def show_photo(image, *raw):
             live.photo_tab_open = True
+            live.take_turn()  # the camera or video must not overwrite the photo
             return run_photo(image, *raw)
 
         def leave_photo():

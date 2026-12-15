@@ -46,7 +46,8 @@ def live_controls(confidence: float) -> LiveControls:
 
 def test_play_yields_each_frame_then_releases_capture():
     capture, analyzer = FakeCapture(frames=3), FakeAnalyzer()
-    assert len(list(play(capture, analyzer, live_controls(0.3), max_fps=None))) == 3
+    live = live_controls(0.3)
+    assert len(list(play(capture, analyzer, live, live.take_turn(), max_fps=None))) == 3
     assert analyzer.restarted
     assert capture.released
 
@@ -54,7 +55,7 @@ def test_play_yields_each_frame_then_releases_capture():
 def test_slider_moved_during_playback_applies_to_next_frame():
     capture, analyzer = FakeCapture(frames=2), FakeAnalyzer()
     live = live_controls(0.3)
-    frames = play(capture, analyzer, live, max_fps=None)
+    frames = play(capture, analyzer, live, live.take_turn(), max_fps=None)
     next(frames)
     live.set(*(live.raw[:1] + (0.6,) + live.raw[2:]))
     next(frames)
@@ -77,3 +78,23 @@ def test_unreadable_video_does_not_repeat_forever(monkeypatch):
         "fishvision.app.cv2.VideoCapture", lambda path: FakeCapture(frames=0)
     )
     assert list(play_video("broken.mp4", FakeAnalyzer(), live_controls(0.3))) == []
+
+
+def test_starting_another_source_ends_the_camera():
+    capture, live = FakeCapture(frames=9), live_controls(0.3)
+    camera = play(capture, FakeAnalyzer(), live, live.take_turn(), max_fps=None)
+    next(camera)
+    live.take_turn()
+    assert list(camera) == []
+    assert capture.released
+
+
+def test_repeating_video_does_not_come_back_after_another_source_starts(monkeypatch):
+    monkeypatch.setattr(
+        "fishvision.app.cv2.VideoCapture", lambda path: FakeCapture(frames=2)
+    )
+    live = live_controls(0.3)
+    video = play_video("fish.mp4", FakeAnalyzer(), live)
+    next(video)
+    live.take_turn()
+    assert list(video) == []
