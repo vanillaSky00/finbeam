@@ -43,11 +43,21 @@ class ViewSettings:
 
 
 @dataclass(frozen=True)
+class LaserOffset:
+    """Where the gimbal sits relative to the lens: right, up and towards the tank."""
+
+    x_cm: float = 0.0
+    y_cm: float = 0.0
+    z_cm: float = 0.0
+
+
+@dataclass(frozen=True)
 class Settings:
     camera: CameraSettings
     fish: FishSettings
     depth: DepthSettings | None
     view: ViewSettings
+    laser_offset: LaserOffset = LaserOffset()
 
 
 def load_settings(path: Path = CONFIG_PATH) -> Settings:
@@ -58,6 +68,7 @@ def load_settings(path: Path = CONFIG_PATH) -> Settings:
         fish=_fish_settings(raw["fish"]),
         depth=_depth_settings(raw.get("depth")),
         view=ViewSettings(trail_frames=int(raw["view"]["trail_frames"])),
+        laser_offset=_laser_offset(raw.get("laser")),
     )
 
 
@@ -80,6 +91,15 @@ def _fish_settings(raw: dict) -> FishSettings:
         confidence=float(raw["confidence"]),
         image_size=int(raw.get("image_size", 640)),
         swap_red_blue=raw.get("swap_red_blue", False),
+    )
+
+
+def _laser_offset(raw: dict | None) -> LaserOffset:
+    offset = (raw or {}).get("offset_cm") or {}
+    return LaserOffset(
+        x_cm=float(offset.get("x", 0)),
+        y_cm=float(offset.get("y", 0)),
+        z_cm=float(offset.get("z", 0)),
     )
 
 

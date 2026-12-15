@@ -25,7 +25,26 @@ Until `depth` and `camera.horizontal_fov_deg` are set, the code assumes a 5 cm f
 
 Refraction through the glass and water is ignored, so positions inside the tank are approximate.
 
+## Aiming
+
+The laser aims at the centre of the fish's box. `camera_to_laser.aim_angles` subtracts `laser.offset_cm` (the gimbal's position measured from the lens) from the fish's position, then works out the gimbal angles. The X servo rides on the Y servo's arm, so with `x`, `y`, `z` measured from the gimbal:
+
+- `Y = atan2(y, z)`
+- `X = atan2(x, sqrt(y² + z²))`
+
+This assumes that the laser at `0,0` points the same way as the camera.
+
 ## Serial protocol
+
+1200 baud, 8N1, matching `firmware/gimbal/example/main.c` on the `feat/gimbal` branch.
+
+| Direction | Text | Meaning |
+|---|---|---|
+| Laptop to PIC | `12,-5\n` | Move to X = 12, Y = -5. Whole degrees, -90 to 90 |
+| PIC to laptop | `X=12 Y=-5\r\n` | Moved. The PIC also echoes the command and prints its prompt |
+| PIC to laptop | `ERR: ...\r\n` | Not understood or out of range |
+
+The PIC cannot receive while it prints, so `link.GimbalLink` waits for the prompt before it sends again, about twice a second at most. Angles that arrive in between replace each other, so only the newest is sent. There is no command to switch the laser on or off.
 
 ## Wiring
 

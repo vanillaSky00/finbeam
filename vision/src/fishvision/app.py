@@ -8,6 +8,7 @@ controls (model, confidence, how z is worked out).
 """
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from fishvision.fish_position import (
     LocatedFish,
     locate,
 )
+from fishvision.laser_panel import LaserControl, build_laser_panel
 from fishvision.main import CAMERA_BACKEND, FpsMeter
 from fishvision.target import aim_point, choose_target, draw_crosshair
 from fishvision.viewer import Viewer
@@ -91,7 +93,13 @@ class Controls:
 class Analyzer:
     """One detector + viewer. Use one per tab so tracking IDs don't mix between sources."""
 
-    def __init__(self, fish_settings: FishSettings, trail_frames: int):
+    def __init__(
+        self,
+        fish_settings: FishSettings,
+        trail_frames: int,
+        on_target: Callable[[LocatedFish | None], None] = lambda target: None,
+    ):
+        self._on_target = on_target
         self._fish_settings = fish_settings
         self._detector = FishDetector(fish_settings)
         self._trail_frames = trail_frames
@@ -116,6 +124,7 @@ class Analyzer:
             LocatedFish(fish, locate(fish.box, lens, controls.depth)) for fish in found
         ]
         target = choose_target(located)
+        self._on_target(target)
 
         fps = 0.0 if still else self._meter.tick()
         canvas = self._viewer.render(frame, located, fps, FOOTER_HINT)
@@ -245,8 +254,9 @@ def _controls(
 def build_ui() -> gr.Blocks:
     settings = load_settings()
     trail = settings.view.trail_frames
-    camera = Analyzer(settings.fish, trail)
-    video = Analyzer(settings.fish, trail)
+    laser = LaserControl(settings.laser_offset)
+    camera = Analyzer(settings.fish, trail, laser.follow)
+    video = Analyzer(settings.fish, trail, laser.follow)
     photo = Analyzer(settings.fish, trail)
     default_depth = settings.depth
     live = LiveControls()
@@ -309,6 +319,7 @@ def build_ui() -> gr.Blocks:
                     f'<div class="readout readout--empty"><p class="readout-title">還沒開始</p>'
                     f"<p>{WAITING_TEXT}</p></div>"
                 )
+                build_laser_panel(laser, ui)
                 confidence = gr.Slider(
                     0.05,
                     0.9,
@@ -366,7 +377,7 @@ def build_ui() -> gr.Blocks:
                     )
 
         gr.HTML(
-            '<p class="footnote">目前瞄準點是魚框的中心，寄生蟲偵測做好後會改成對準貼紙。'
+            '<p class="footnote">瞄準點是魚框的中心。'
             "x、y、z 用針孔相機模型估算，沒算進玻璃和水的折射。</p>"
         )
 

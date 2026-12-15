@@ -1,7 +1,7 @@
 """Pick the fish the laser should aim at, and draw that aim point.
 
 The tank holds one fish, so any extra box is a false detection: aim at the most
-confident one. Until parasite detection exists, the aim point is the box centre.
+confident one. The aim point is the box centre.
 """
 
 import cv2

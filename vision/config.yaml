@@ -25,6 +25,11 @@ depth: {method: fixed, distance_cm: 21.24}  # nominal lens-to-front-glass distan
 view:
   trail_frames: 30             # how many past positions each fish's trail shows
 
+laser:
+  # Gimbal position measured from the camera lens, in cm: x to the right, y up,
+  # z towards the tank. All 0 = not measured yet.
+  offset_cm: {x: 0, y: 0, z: 0}
+
 parasite: {}
 serial: {}
 

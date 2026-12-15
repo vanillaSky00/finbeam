@@ -2,7 +2,13 @@ from pathlib import Path
 
 import pytest
 
-from fishvision.config import CONFIG_PATH, DepthMethod, DepthSettings, load_settings
+from fishvision.config import (
+    CONFIG_PATH,
+    DepthMethod,
+    DepthSettings,
+    LaserOffset,
+    load_settings,
+)
 
 BASE_YAML = """
 camera: {source: 0, horizontal_fov_deg: }
@@ -51,3 +57,9 @@ def test_apparent_size_without_fish_length_is_rejected(tmp_path):
 def test_unknown_depth_method_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="use one of"):
         load_settings(write_config(tmp_path, "depth: {method: sonar}\n"))
+
+
+def test_laser_offset_is_read_and_defaults_to_zero(tmp_path):
+    settings = load_settings(write_config(tmp_path, "laser: {offset_cm: {x: 4, y: -2.5}}\n"))
+    assert settings.laser_offset == LaserOffset(x_cm=4, y_cm=-2.5, z_cm=0)
+    assert load_settings(write_config(tmp_path, "")).laser_offset == LaserOffset()
