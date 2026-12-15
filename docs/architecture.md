@@ -2,6 +2,15 @@
 
 ## System overview
 
+```mermaid
+flowchart LR
+    input["Camera or video"] --> detect["Detect fish with YOLO"]
+    detect --> track["Assign IDs with ByteTrack"]
+    track --> view["Show positions and trails"]
+    track -.-> check["Check for simulated parasites"]
+    check -.-> pic["Send results to a PIC18F4520"]
+```
+
 ## Data flow
 
 Both `fish-detect` and `fish-ui` use `fishvision.pipeline.Pipeline` for each frame.
