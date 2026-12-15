@@ -56,7 +56,19 @@ The fitting appeared less often and coordinates were smoother. Smoothing may lag
 
 ### Repeat on another aquarium
 
-1. Keep the computer steady facing the tank. Check focus and framing, especially near the glass. Restart the viewer to clear histories. For centimeter readings, repeat the [ruler procedure](../vision/src/fishvision/calibration/README.md).
+1. Keep the computer steady facing the tank. Check focus and framing, especially near the glass. Restart the viewer to clear histories. For centimeter readings, repeat the [ruler procedure](../src/fishvision/calibration/README.md).
 2. Record a 30-second tank video at the camera's native resolution. Run each version with the same video using `uv run fish-detect --source tank.mp4` from `vision/`. Keep the same light, crop and model settings.
 3. Check stationary equipment and pale fish separately. Compare with `fish.stationary_frames: 0` if resting fish disappear. The default filter needs 10 consecutive observations and can still miss fittings when boxes move or tracks break.
 4. Freeze four evenly spaced frames with **Space**. Mark fish before looking at boxes. Record missed centers and overlaps separately. Follow individual fish through crossings to check whether their IDs survive.
+
+## Web panel regression check
+
+On `d9b6cf7`, ten saved tank JPEGs were processed in sequence by the CLI pipeline
+and the web panel's video playback callback on CPU. Each produced 177 observations
+across the ten frames. Boxes, track IDs, confidence and coordinates matched the
+original `main` pipeline at `50694ce` exactly. The local test images are not
+included in the repository.
+
+This checks the shared processing after the refactor. It does not measure
+underwater centimeter accuracy or validate the latest web camera stream.
+PIC18F4520 UART, servos and laser operation still require physical testing.
