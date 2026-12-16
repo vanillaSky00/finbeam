@@ -113,3 +113,12 @@ def test_status_escapes_text_from_the_serial_port():
     laser = laser_control()
     laser.link.status = LinkStatus(port="COM9", sent="0.5,0.5", received="ERR <b>")
     assert "ERR &lt;b&gt;" in status_html(laser)
+
+
+def test_idle_prompt_status_does_not_claim_a_motor_reply():
+    laser = laser_control()
+    assert "尚未收到雲台提示" in status_html(laser)
+    laser.link.status = LinkStatus(port="COM9", prompt_seen=True)
+    assert "已收到雲台提示，尚未測試傳送" in status_html(laser)
+    laser.link.status = LinkStatus(port=SIMULATED_PORT)
+    assert "雲台提示" not in status_html(laser)

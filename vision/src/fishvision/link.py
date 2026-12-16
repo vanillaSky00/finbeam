@@ -24,6 +24,7 @@ SIMULATED_PORT = "simulated"
 SEND_INTERVAL_S = 0.5
 WRITE_TIMEOUT_S = 1.0
 READ_POLL_S = 0.05
+GIMBAL_PROMPT = b"Enter angle X,Y (s = scan):"
 
 
 class Port(Protocol):
@@ -40,6 +41,7 @@ class LinkStatus:
     sent: str = ""
     received: str = ""  # matching reply or error, without terminal echo and prompts
     error: str = ""
+    prompt_seen: bool = False  # idle prompt from the example, distinct from a command reply
 
 
 def message(point: Command) -> str:
@@ -114,13 +116,27 @@ class PicLink:
             self._wanted = None
 
     def _run(self, port: Port, stop: threading.Event) -> None:
+        # The bench firmware prints its prompt even if the Mac never writes.
+        # Poll physical ports while idle, but wake immediately for a command.
+        poll = None if self._status.port == SIMULATED_PORT else 0.1
+        tail = b""
         try:
             while True:
                 with self._changed:
-                    self._changed.wait_for(lambda: self._wanted is not None or stop.is_set())
+                    self._changed.wait_for(
+                        lambda: self._wanted is not None or stop.is_set(), timeout=poll
+                    )
                     if stop.is_set():
                         return
                     point, self._wanted = self._wanted, None
+                if point is None:
+                    if size := port.in_waiting:
+                        data = tail + port.read(size)
+                        if not self._status.prompt_seen and GIMBAL_PROMPT in data:
+                            self._status = replace(self._status, prompt_seen=True)
+                        tail = data[-len(GIMBAL_PROMPT):]
+                    continue
+                tail = b""
                 text = message(point)
                 if port.write(text.encode("ascii")) != len(text):
                     raise serial.SerialException("Incomplete UART write")

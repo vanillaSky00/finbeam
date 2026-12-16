@@ -160,11 +160,16 @@ def status_html(laser: LaserControl) -> str:
         title = "連線中斷" if status.error else "未連線"
         lines = [status.error or "沒接硬體時可以選模擬模式"]
     else:
-        title = "模擬模式" if status.port == SIMULATED_PORT else f"已連線 {status.port}"
+        simulated = status.port == SIMULATED_PORT
+        title = "模擬模式" if simulated else f"串列埠已開啟 {status.port}"
         lines = [
             f"最後送出：{status.sent or '還沒送過'}",
             f"PIC 回覆：{status.received or '沒有'}",
         ]
+        if not simulated and not status.sent:
+            lines.append(
+                "已收到雲台提示，尚未測試傳送" if status.prompt_seen else "尚未收到雲台提示"
+            )
     if laser.tank == TankEdges():
         lines.append("還沒標魚缸範圍，目前把整個畫面當成魚缸")
     empty = " readout--empty" if status.port is None else ""

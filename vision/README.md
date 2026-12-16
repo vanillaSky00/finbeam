@@ -88,6 +88,8 @@ The preview uses the YAML camera settings and opens no serial port.
 For the first hardware check, use the bare mount with a paper pointer and a
 marked board. Keep any light source disconnected. Select the adapter's
 `/dev/cu.*` port and press 連線. Each connection starts with automatic updates off.
+Before sending a command, wait for 已收到雲台提示. This checks that the example's
+idle prompt reaches the Mac. Opening the port alone only confirms access to the adapter.
 Check 雲台回正 and small single-axis movements before starting 鏡頭 → 開始.
 Verify the preview and the tank rectangle, then enable 自動跟隨.
 Only the live camera can drive a physical port automatically. Stopping updates
