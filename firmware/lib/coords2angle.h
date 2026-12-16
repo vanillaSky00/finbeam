@@ -15,7 +15,7 @@ typedef struct {
     float width_cm;
     float height_cm;
     CameraPosition fixed;     /* Optical center of the fixed camera. */
-    CameraPosition tracking;  /* Rotation center of the tracking camera. */
+    CameraPosition laser;     /* Rotation center of the laser. */
     float fish_depth_cm;      /* Estimated distance behind the front glass. */
 } TankGeometry;
 
@@ -30,7 +30,7 @@ static inline bool coords2angle_valid_camera(const CameraPosition *camera) {
 }
 
 /**
- * Both cameras face the front glass squarely at neutral, with no roll.
+ * The fixed camera and laser face the front glass squarely at neutral, with no roll.
  * Model a straight viewing ray, ignoring refraction through glass and water.
  * A single image cannot determine fish_depth_cm; use 0 for the glass plane.
  * Normalize against the tank rectangle in a fixed, front-facing image:
@@ -47,7 +47,7 @@ static inline bool coords2angle(const TankGeometry *tank, float x, float y,
         !isfinite(tank->width_cm) || !isfinite(tank->height_cm) ||
         !isfinite(tank->fish_depth_cm) ||
         !coords2angle_valid_camera(&tank->fixed) ||
-        !coords2angle_valid_camera(&tank->tracking)) {
+        !coords2angle_valid_camera(&tank->laser)) {
         return false;
     }
 
@@ -60,9 +60,9 @@ static inline bool coords2angle(const TankGeometry *tank, float x, float y,
         fish_y += (fish_y - tank->fixed.y_cm) * ratio;
     }
 
-    const float dx = fish_x - tank->tracking.x_cm;
-    const float dy = fish_y - tank->tracking.y_cm;
-    const float dz = tank->tracking.distance_cm + tank->fish_depth_cm;
+    const float dx = fish_x - tank->laser.x_cm;
+    const float dy = fish_y - tank->laser.y_cm;
+    const float dz = tank->laser.distance_cm + tank->fish_depth_cm;
     const float horizontal = hypotf(dx, dz);
     if (!isfinite(horizontal) || !isfinite(dy)) {
         return false;
