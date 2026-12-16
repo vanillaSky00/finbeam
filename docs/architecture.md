@@ -80,8 +80,15 @@ The camera projection already used the lens-to-glass distance. The forward
 distance in the second calculation starts at the pivot. A same-height mount
 has `up_cm = 0`. Tilt still varies with the vertical position of the point.
 The result is equivalent to [coords2angle.h](../firmware/lib/coords2angle.h)
-for the same geometry with 90° subtracted from each axis. The Mac rounds
+with `fish_depth_cm = 0` and 90° subtracted from each axis. The Mac rounds
 to whole degrees, so the PIC accepts the result directly.
+
+For two cameras, the firmware helper takes `fixed` and `tracking` positions.
+Measure each camera's X rightward from the left edge, Y upward from the bottom
+edge, and distance perpendicular to the front glass, all in centimeters.
+A positive `fish_depth_cm` extends the fixed camera's viewing ray behind the
+glass before calculating the tracking camera's absolute angles. This depth
+is an estimate, not a measurement from the normalized coordinates.
 
 ## Serial protocol
 
