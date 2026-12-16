@@ -183,10 +183,10 @@ def _controls(
         fov = None
     mount = settings.gimbal
     if mount is not None and mount_values:
-        right, glass = mount_values
+        right, up, glass = mount_values
         # Clear invalid measurements so playback cannot reuse the previous geometry.
         try:
-            mount = replace(mount, right_cm=right, glass_cm=glass)
+            mount = replace(mount, right_cm=right, up_cm=up, glass_cm=glass)
         except ValueError:
             mount = replace(mount, right_cm=None, glass_cm=None)
     return replace(
@@ -318,7 +318,14 @@ def build_ui() -> gr.Blocks:
                                 right = gr.Number(
                                     label="相對鏡頭的水平偏移 X（cm，右正左負）",
                                     value=settings.gimbal.right_cm,
-                                    placeholder="正下方或正前方填 0",
+                                    placeholder="左右對齊填 0",
+                                    precision=2,
+                                    min_width=160,
+                                )
+                                up = gr.Number(
+                                    label="相對鏡頭的高度偏移 Y（cm，上正下負）",
+                                    value=settings.gimbal.up_cm,
+                                    placeholder="同高填 0",
                                     precision=2,
                                     min_width=160,
                                 )
@@ -329,7 +336,7 @@ def build_ui() -> gr.Blocks:
                                     precision=2,
                                     min_width=160,
                                 )
-                            mount_inputs = [right, glass]
+                            mount_inputs = [right, up, glass]
 
             with gr.Column(scale=2, min_width=420, elem_classes="controls"):
                 target = gr.HTML(

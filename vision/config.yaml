@@ -20,7 +20,7 @@ fish:
 # with a 5 cm fish; the viewer then shows "z not configured". To configure, use one of:
 #   depth: {method: fixed, distance_cm: 40}          # every fish at one distance (thin tank)
 #   depth: {method: apparent_size, fish_length_cm: 6} # your fish's real length
-depth: {method: fixed, distance_cm: 21.24}  # nominal lens-to-front-glass distance
+depth: {method: fixed, distance_cm: 26.5}  # midpoint of the 26–27 cm lens-to-glass estimate
 
 view:
   trail_frames: 30             # how many past positions each fish's trail shows
@@ -36,6 +36,6 @@ serial: {baud: 1200}           # must match the firmware
 # Blank measurements disable automatic angles until entered in the web panel.
 # Remove this section to use the earlier normalized X,Y protocol.
 gimbal:
-  right_cm:    # Pivot relative to lens, looking at the tank. Right positive, left negative.
-  glass_cm:    # Perpendicular distance from the pivot to the front glass.
-  up_cm: 0     # Pivot relative to lens. The two are at the same height.
+  right_cm: 0    # Centered horizontally behind the lens.
+  up_cm: 5       # Pivot is 5 cm above the lens.
+  glass_cm: 31.5 # Pivot is 5 cm behind the lens, so 26.5 + 5 cm from the glass.

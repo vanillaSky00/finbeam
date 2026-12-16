@@ -26,7 +26,7 @@ class Angles:
 def projection_error(settings: Settings) -> str:
     mount = settings.gimbal
     if mount is None or mount.right_cm is None or mount.glass_cm is None:
-        return "請在「雲台位置」填入水平偏移和雲台到玻璃的距離。"
+        return "請在「雲台位置」填入水平偏移 X、高度偏移 Y 和到玻璃的距離 Z（須大於 0）。"
     if not settings.depth or settings.depth.method is not DepthMethod.FIXED:
         return "雲台需要固定參考平面，請在「距離設定」選固定距離。"
     distance = settings.depth.distance_cm
@@ -67,6 +67,7 @@ def calibrate() -> None:
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--right-cm", type=float, help="pivot right of lens, negative for left")
+    parser.add_argument("--up-cm", type=float, help="pivot above lens, negative for below")
     parser.add_argument("--glass-cm", type=float, help="pivot to glass distance")
     args = parser.parse_args()
     if not (0 <= args.u < args.width and 0 <= args.v < args.height):

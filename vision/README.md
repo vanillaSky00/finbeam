@@ -57,23 +57,30 @@ camera must face the glass straight on, with parallel axes.
 |---|---|
 | 距離設定 → 固定距離 | Lens to glass. The original setup used 21.24 cm and a 66.8° horizontal field of view. |
 | 雲台位置 → X | Horizontal pivot offset from the lens, positive to the right when looking toward the glass, negative to the left. Enter 0 if aligned. |
+| 雲台位置 → Y | Vertical pivot offset from the lens, positive above and negative below. Enter 0 for equal heights. |
 | 雲台位置 → Z | Perpendicular distance from the pivot to the glass, in cm. |
-| `gimbal.up_cm` | Vertical pivot offset from the lens. Leave at 0 for equal heights. |
 
-Enter X and Z in 雲台位置, or save them as `gimbal.right_cm` and `gimbal.glass_cm`
-in [config.yaml](config.yaml). Blank measurements and apparent-size depth
+Enter X, Y and Z in 雲台位置, or save them as `gimbal.right_cm`, `gimbal.up_cm`
+and `gimbal.glass_cm` in [config.yaml](config.yaml). Blank measurements and apparent-size depth
 disable automatic motor commands. The preview shows angles even when disconnected.
 With a single camera, the point lies on the reference plane. A fish behind the
 glass can appear displaced from the pivot's viewpoint.
 
-For an offline check from `vision/`, try the center of a 1280 × 720 image
-with a hypothetical pivot 4 cm to the right and 18 cm from the glass.
+The current bench estimate puts the lens 26.5 cm from the glass, halfway between
+26 and 27 cm. The pivot is centered horizontally, 5 cm above the lens and 5 cm
+farther back. This gives X = 0, Y = +5 and Z = 31.5 cm. If the lens distance
+changes, update both distances. Verify the field of view with a ruler again.
+
+From `vision/`, preview the center of a 1280 × 720 image with the current
+settings and then with an example mount at the same height as the lens.
 
 ```sh
-uv run fish-calibrate 640 360 --right-cm 4 --glass-cm 18
+uv run fish-calibrate 640 360
+uv run fish-calibrate 640 360 --right-cm 4 --up-cm 0 --glass-cm 18
 ```
 
-Expect pan −13° and tilt 0°. Use `--width` and `--height` for other resolutions.
+Expect 0° pan and −9° tilt for the current setup, then −13° pan and 0° tilt for the example.
+Use `--width` and `--height` for other resolutions.
 The preview uses the YAML camera settings and opens no serial port.
 
 ### Test simulated UART

@@ -42,6 +42,17 @@ def test_left_and_above_the_lens(setup):
     assert motor_angles(Position(0, 0, 20), settings) == Angles(14, -6)
 
 
+@pytest.mark.parametrize("depth", [26, 26.5, 27])
+def test_pivot_five_cm_above_and_behind_lens(setup, depth):
+    settings = replace(
+        setup,
+        depth=DepthSettings(DepthMethod.FIXED, distance_cm=depth),
+        gimbal=GimbalMount(right_cm=0, up_cm=5, glass_cm=depth + 5),
+    )
+    assert motor_angles(Position(0, 0, depth), settings) == Angles(0, -9)
+    assert motor_angles(Position(0, 5, depth), settings) == Angles(0, 0)
+
+
 def test_invalid_or_missing_measurements_do_not_produce_angles(setup):
     point = Position(0, 0, 20)
     for settings in (
