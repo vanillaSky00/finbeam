@@ -61,24 +61,46 @@ marked tank rectangle. Both values run from 0 to 1, with `(0, 0)` at the upper l
 and `(1, 1)` at the lower right. This representation is separate from the centimeter
 projection. A point outside the rectangle produces no automatic update.
 
-The proposed hardware integration would pass these normalized values to
-`coords2angle()` on the `map-coordinates-to-angles` branch. That firmware path
-is not connected or validated by this UI branch.
+## From camera to motor
+
+The Mac computes both angles using the same front-glass point shown in the UI.
+The lens and centered mount must face the same plane along parallel axes, with
+no mirror, roll or yaw difference. For a camera reading `(X, Y, Z)` in cm,
+the pivot in camera coordinates is `(right_cm, up_cm, Z - glass_cm)`.
+
+```text
+dx = X - right_cm
+dy = Y - up_cm
+dz = glass_cm
+pan  = degrees(atan2(dx, dz))
+tilt = degrees(atan2(dy, hypot(dx, dz)))
+```
+
+The camera projection already used the lens-to-glass distance. The forward
+distance in the second calculation starts at the pivot. A same-height mount
+has `up_cm = 0`. Tilt still varies with the vertical position of the point.
+The result is equivalent to [coords2angle.h](../firmware/lib/coords2angle.h)
+for the same geometry with 90° subtracted from each axis. The Mac rounds
+to whole degrees, so the PIC accepts the result directly.
 
 ## Serial protocol
 
-The Python side proposes the following format. Agreement with the firmware and
-physical UART tests remain outstanding. `link.message` builds each message and
-`serial.baud` in `config.yaml` selects the baud rate.
+The checked-in configuration matches the [gimbal example](../firmware/gimbal/example/main.c).
+Only live camera frames can produce automatic writes to a physical port.
+Recorded videos can send to the simulator and photos only show a preview.
 
 | Property | Value |
 |---|---|
 | Link | 1200 baud, 8N1 |
-| Outgoing message | `0.750,0.250\n` for normalized X/Y with three decimals |
+| Outgoing message | `-5,3\n` for signed pan and tilt in degrees, right and up positive, `0,0` straight ahead |
 | Interval | At least 0.5 seconds between writes |
 | Queue | Keep the newest pending position |
-| Incoming data | Display the latest non-empty line |
-| Simulation | Python returns `OK` followed by the sent position |
+| Incoming data | Display the matching `X=-5 Y=3` or an `ERR` line, ignoring prompts and echo |
+| Simulation | Python emulates the example's reply |
+
+The reply confirms command parsing. Only an external check can verify the actual
+shaft angle. Removing the `gimbal` section selects the legacy normalized XY format
+(`0.750,0.250\n`), which the integer-angle example rejects.
 
 ## Calibration
 

@@ -16,7 +16,7 @@ Open [localhost:7860](http://127.0.0.1:7860) if the browser does not open automa
 
 ![Fish tracking web panel playing an aquarium video with simulated UART replies](docs/assets/images/fish-ui.png)
 
-Screenshot from the original UI PR, showing video playback with simulated UART replies.
+The screenshot shows the original simulator. See the [motor test guide](vision/README.md#motor-setup) for the current angle controls and measurements.
 
 ## Architecture
 
@@ -30,4 +30,4 @@ The dotted path shows planned parasite detection and hardware integration. The P
 - [Calibration guide](vision/src/fishvision/calibration/README.md) explains ruler measurements and coordinate validation.
 - [Testing without a tank](vision/docs/testing-without-a-tank.md) covers photos, video playback and simulated replies.
 - [Live tracking report](vision/docs/tracking-test.md) records the 30-second test with real fish.
-- [Architecture notes](docs/architecture.md) describe the shared pipeline, coordinate model and proposed UART protocol.
+- [Architecture notes](docs/architecture.md) describe the shared pipeline, coordinate model and UART protocol.
