@@ -5,6 +5,7 @@ import time
 import pytest
 import serial
 
+from fishvision.camera_to_laser import Angles
 from fishvision.link import SIMULATED_PORT, PicLink, SimulatedPic
 from fishvision.tank import TankPoint
 
@@ -131,3 +132,39 @@ def test_simulated_mode_needs_no_hardware():
     link.send(TankPoint(0.5, 0.5))
     wait_for(lambda: link.status.received)
     link.disconnect()
+
+
+def test_signed_integer_command_and_simulated_gimbal_reply():
+    port = RecordingPic()
+    link = connected(port)
+    try:
+        link.send(Angles(-12, 7))
+        wait_for(lambda: link.status.received)
+        assert port.messages == [b"-12,7\n"]
+        assert link.status.received == "X=-12 Y=7"
+    finally:
+        link.disconnect()
+
+
+@pytest.mark.parametrize("reply", [b"X=2 Y=-4", b"ERR: type X,Y in degrees, or s"])
+def test_terminal_echo_and_prompts_do_not_overwrite_reply(reply):
+    class Terminal(RecordingPic):
+        def write(self, data):
+            self._output = (
+                b"\rEnter angle X,Y (s = scan): 2,-4\r\nX=0 Y=0\r\n"
+                + reply
+                + b"\r\n\rEnter angle X,Y (s = scan): "
+            )
+            return len(data)
+
+        def read(self, size):
+            return super().read(2)  # serial input can split any line
+
+    port = Terminal()
+    link = connected(port)
+    try:
+        link.send(Angles(2, -4))
+        wait_for(lambda: link.status.received and not port.in_waiting)
+        assert link.status.received == reply.decode()
+    finally:
+        link.disconnect()

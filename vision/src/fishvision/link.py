@@ -4,6 +4,7 @@ A worker thread sends one position at a time, with a pause so the PIC can keep u
 the newest position is kept; callers never block.
 """
 
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -13,7 +14,10 @@ from typing import Protocol
 import serial
 from serial.tools import list_ports
 
+from fishvision.camera_to_laser import Angles
 from fishvision.tank import TankPoint
+
+Command = Angles | TankPoint
 
 DEFAULT_BAUD = 1200  # 8N1
 SIMULATED_PORT = "simulated"
@@ -34,12 +38,14 @@ class Port(Protocol):
 class LinkStatus:
     port: str | None = None  # None = not connected
     sent: str = ""
-    received: str = ""  # last line from the PIC, shown as it is
+    received: str = ""  # matching reply or error, without terminal echo and prompts
     error: str = ""
 
 
-def message(point: TankPoint) -> str:
-    """The text for one position. Not settled with the firmware yet: change it here."""
+def message(point: Command) -> str:
+    """The gimbal example accepts signed integer degrees. Legacy XY uses decimals."""
+    if isinstance(point, Angles):
+        return f"{point.pan},{point.tilt}\n"
     return f"{point.x:.3f},{point.y:.3f}\n"
 
 
@@ -67,7 +73,7 @@ class PicLink:
         self._interval_s = interval_s
         self._changed = threading.Condition()
         self._status = LinkStatus()
-        self._wanted: TankPoint | None = None
+        self._wanted: Command | None = None
         self._stop = threading.Event()
         self._worker: threading.Thread | None = None
 
@@ -94,7 +100,7 @@ class PicLink:
             self._worker = None
         self._status = LinkStatus()
 
-    def send(self, point: TankPoint) -> None:
+    def send(self, point: Command) -> None:
         """Queue this position, replacing one not yet sent. Ignored when not connected."""
         with self._changed:
             if self._status.port is None or self._stop.is_set():
@@ -116,9 +122,10 @@ class PicLink:
                         return
                     point, self._wanted = self._wanted, None
                 text = message(point)
-                port.write(text.encode("ascii"))
-                self._status = replace(self._status, sent=text.strip())
-                self._listen(port, stop)
+                if port.write(text.encode("ascii")) != len(text):
+                    raise serial.SerialException("Incomplete UART write")
+                self._status = replace(self._status, sent=text.strip(), received="")
+                self._listen(port, stop, point)
         except (serial.SerialException, OSError) as error:
             with self._changed:
                 self._wanted = None
@@ -126,13 +133,19 @@ class PicLink:
         finally:
             port.close()
 
-    def _listen(self, port: Port, stop: threading.Event) -> None:
-        """Wait until the next send is due, showing whatever the PIC prints meanwhile."""
+    def _listen(self, port: Port, stop: threading.Event, point: Command) -> None:
+        """Ignore the terminal echo and repeated prompts around the PIC's reply."""
         deadline = time.monotonic() + self._interval_s
         text = ""
         while time.monotonic() < deadline and not stop.is_set():
             text += port.read(max(1, port.in_waiting)).decode("ascii", errors="replace")
-            if text.strip():
+            if isinstance(point, Angles):
+                while "\n" in text:
+                    line, text = text.split("\n", 1)
+                    line = line.strip()
+                    if line.startswith("ERR") or line == f"X={point.pan} Y={point.tilt}":
+                        self._status = replace(self._status, received=line)
+            elif text.strip():
                 self._status = replace(self._status, received=text.strip().splitlines()[-1])
 
 
@@ -147,7 +160,10 @@ class SimulatedPic:
         return len(self._output)
 
     def write(self, data: bytes) -> int:
-        self._output += b"OK " + data
+        if match := re.fullmatch(rb"(-?\d+),(-?\d+)\n", data):
+            self._output += b"X=" + match[1] + b" Y=" + match[2] + b"\r\n"
+        else:
+            self._output += b"OK " + data
         return len(data)
 
     def read(self, size: int) -> bytes:

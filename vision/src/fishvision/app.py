@@ -8,6 +8,7 @@ Three sources (camera, video, photo) share one feed, one x/y/z readout and one s
 controls (model, confidence, how z is worked out).
 """
 
+import html
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
@@ -112,6 +113,14 @@ def _target_html(result: Analysis) -> str:
         )
     x, y = aim_point(target)
     p = target.position
+    motor = ""
+    if result.angles is not None:
+        motor = (
+            f'<p class="readout-note">雲台預覽　水平 {result.angles.pan}°　'
+            f'俯仰 {result.angles.tilt}°</p>'
+        )
+    elif result.angle_error:
+        motor = f'<p class="readout-note">暫停輸出。{html.escape(result.angle_error)}</p>'
     axes = "".join(
         f'<div class="axis"><span class="axis-name">{name}</span>'
         f'<span class="axis-value">{value}</span><span class="axis-unit">cm</span>'
@@ -128,6 +137,7 @@ def _target_html(result: Analysis) -> str:
         f'<div class="axes">{axes}</div>'
         f'<p class="readout-note">畫面座標 ({x}, {y}) px，信心度 {target.fish.confidence:.2f}</p>'
         f'<p class="readout-note">{_in_tank_text(result.in_tank)}</p>'
+        f"{motor}"
         f"{_other_fish_html(located, target)}"
         "</div>"
     )
@@ -159,6 +169,7 @@ def _controls(
     distance_cm,
     fish_length_cm,
     fov_deg,
+    *mount_values,
 ) -> Settings:
     """Convert Gradio values once per change, preserving unconfigured defaults."""
     if depth_mode == DEPTH_FIXED:
@@ -170,8 +181,17 @@ def _controls(
     fov = float(fov_deg)
     if settings.camera.horizontal_fov_deg is None and fov == DEFAULT_HORIZONTAL_FOV_DEG:
         fov = None
+    mount = settings.gimbal
+    if mount is not None and mount_values:
+        right, glass = mount_values
+        # Clear invalid measurements so playback cannot reuse the previous geometry.
+        try:
+            mount = replace(mount, right_cm=right, glass_cm=glass)
+        except ValueError:
+            mount = replace(mount, right_cm=None, glass_cm=None)
     return replace(
         settings,
+        gimbal=mount,
         fish=replace(settings.fish, model=MODELS[model_label], confidence=float(confidence)),
         camera=replace(settings.camera, horizontal_fov_deg=fov),
         depth=depth,
@@ -191,7 +211,7 @@ def build_ui() -> gr.Blocks:
         with gr.Row(elem_classes="masthead"):
             gr.HTML(
                 '<h1 class="brand">finbeam 找魚台</h1>'
-                '<p class="lede">綠框是找到的魚，紅色準心是雷射要打的位置。</p>'
+                '<p class="lede">綠框是找到的魚，紅色準心標示目前選取的魚。</p>'
             )
 
         with gr.Row(equal_height=False, elem_classes="workbench"):
@@ -287,13 +307,36 @@ def build_ui() -> gr.Blocks:
                                 value=settings.camera.horizontal_fov_deg
                                 or DEFAULT_HORIZONTAL_FOV_DEG,
                             )
+                    mount_inputs = []
+                    if settings.gimbal is not None:
+                        with gr.Tab("雲台位置"):
+                            gr.HTML(
+                                '<p class="footnote">從鏡頭朝玻璃看，量到雲台旋轉中心。'
+                                '鏡頭到玻璃的距離請在「距離設定」填寫。</p>'
+                            )
+                            with gr.Row():
+                                right = gr.Number(
+                                    label="相對鏡頭的水平偏移 X（cm，右正左負）",
+                                    value=settings.gimbal.right_cm,
+                                    placeholder="正下方或正前方填 0",
+                                    precision=2,
+                                    min_width=160,
+                                )
+                                glass = gr.Number(
+                                    label="雲台到玻璃的前後距離 Z（cm）",
+                                    value=settings.gimbal.glass_cm,
+                                    placeholder="量旋轉中心到玻璃的距離，須大於 0",
+                                    precision=2,
+                                    min_width=160,
+                                )
+                            mount_inputs = [right, glass]
 
             with gr.Column(scale=2, min_width=420, elem_classes="controls"):
                 target = gr.HTML(
                     f'<div class="readout readout--empty"><p class="readout-title">還沒開始</p>'
                     f"<p>{WAITING_TEXT}</p></div>"
                 )
-                next_fish = build_laser_panel(laser, ui)
+                next_fish = build_laser_panel(laser, ui, angle_mode=settings.gimbal is not None)
                 with gr.Row(elem_classes="settings"):
                     confidence = gr.Slider(
                         0.05,
@@ -318,6 +361,7 @@ def build_ui() -> gr.Blocks:
             distance,
             fish_length,
             fov,
+            *mount_inputs,
         ]
 
         def update_settings(*raw):

@@ -4,8 +4,10 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from fishvision.config import load_settings
-from fishvision.playback import Analysis, Playback
+from fishvision.camera_to_laser import Angles
+from fishvision.config import DepthMethod, DepthSettings, GimbalMount, TankEdges, load_settings
+from fishvision.detect_fish import Box, TrackedFish
+from fishvision.playback import Analysis, Analyzer, Playback
 from fishvision.tank import TankPoint
 
 POINT = TankPoint(0.3, 0.5)
@@ -116,13 +118,13 @@ def test_input_changed_during_inference_discards_the_result(action):
 
 @pytest.mark.parametrize("end", ["eof", "close", "stop"])
 def test_end_of_input_cancels_pending_updates(end):
-    settings = load_settings()
+    settings = replace(load_settings(), gimbal=None)
     laser = Mock(tank=settings.tank)
     live = Playback(settings, laser)
     capture, analyzer = FakeCapture(1), FakeAnalyzer()
     frames = live.play(analyzer, lambda: capture)
     next(frames)
-    laser.follow.assert_called_with(POINT, tank=settings.tank)
+    laser.follow.assert_called_with(POINT, tank=settings.tank, from_video=False)
     if end == "stop":
         live.stop(analyzer)
         laser.follow.assert_called_with(None)  # before Gradio closes the generator
@@ -160,3 +162,41 @@ def test_capture_released_on_analysis_error(live):
         next(live.play(analyzer, lambda: capture))
     assert live.active is None
     assert capture.released
+
+
+def test_camera_projects_box_center_and_invalidates_queued_angles(monkeypatch):
+    detector = Mock()
+    detector.track.return_value = [TrackedFish(1, Box(490, 90, 510, 110), 0.8)]
+    monkeypatch.setattr("fishvision.pipeline.FishDetector", lambda settings: detector)
+    settings = load_settings()
+    settings = replace(
+        settings,
+        camera=replace(settings.camera, horizontal_fov_deg=90),
+        depth=DepthSettings(DepthMethod.FIXED, distance_cm=20),
+        gimbal=GimbalMount(),
+    )
+    laser = Mock(tank=TankEdges())
+    live = Playback(settings, laser)
+    frame = np.zeros((600, 800, 3), np.uint8)
+    capture = Mock()
+    capture.read.return_value = True, frame
+    stream = live.play(Analyzer(settings), lambda: capture)
+    try:
+        preview = next(stream)
+        assert preview.in_tank is not None and preview.angle_error
+        assert laser.follow.call_args.args == (None,)  # no fractional command
+        live.configure(replace(settings, gimbal=GimbalMount(5, 10)))
+        assert next(stream).angles == Angles(0, 45)
+        laser.follow.assert_called_with(Angles(0, 45), tank=laser.tank, from_video=False)
+        live.configure(replace(settings, gimbal=GimbalMount(5, 20)))
+        laser.follow.assert_called_with(None)
+        assert next(stream).angles == Angles(0, 27)
+        laser.tank = TankEdges(right=0.5)
+        assert next(stream).angles is None
+        assert laser.follow.call_args.args == (None,)
+        laser.tank = TankEdges()
+        detector.track.return_value = []
+        assert next(stream).angles is None
+        assert laser.follow.call_args.args == (None,)
+    finally:
+        stream.close()

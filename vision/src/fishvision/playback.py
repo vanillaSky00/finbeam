@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import cv2
 import numpy as np
 
+from fishvision.camera_to_laser import Angles, motor_angles
 from fishvision.config import Settings, TankEdges
 from fishvision.fish_position import LocatedFish
 from fishvision.pipeline import FpsMeter, Pipeline
@@ -29,6 +30,8 @@ class Analysis:
     target: LocatedFish | None
     selected_id: int | None
     in_tank: TankPoint | None
+    angles: Angles | None = None
+    angle_error: str = ""
 
 
 class Analyzer:
@@ -65,12 +68,21 @@ class Analyzer:
             canvas = self._pipeline.render(frame, located, fps, FOOTER_HINT)
             draw_tank(canvas, tank)
             point = None
+            angles = None
+            angle_error = ""
             if target is not None:
                 pixel = aim_point(target)
                 height, width = frame.shape[:2]
-                point = to_tank_point(pixel, (width, height), tank)
+                point = to_tank_point(target.fish.box.center, (width, height), tank)
                 draw_crosshair(canvas, pixel)
-            return Analysis(canvas, located, target, self._target.track_id, point)
+                if point is not None and settings.gimbal is not None:
+                    try:
+                        angles = motor_angles(target.position, settings)
+                    except ValueError as error:
+                        angle_error = str(error)
+            return Analysis(
+                canvas, located, target, self._target.track_id, point, angles, angle_error
+            )
 
 
 class Playback:
@@ -86,7 +98,7 @@ class Playback:
 
     def configure(self, settings: Settings) -> None:
         with self._lock:
-            if settings.fish.model != self.settings.fish.model:
+            if settings != self.settings:
                 self._laser.follow(None)
             self.settings = settings
 
@@ -150,7 +162,9 @@ class Playback:
                     break
                 if settings != self.settings or tank != self._laser.tank:
                     continue
-                self._laser.follow(result.in_tank, tank=tank)
+                # Never fall back to fractions if angle calibration is incomplete.
+                command = result.angles if settings.gimbal is not None else result.in_tank
+                self._laser.follow(command, tank=tank, from_video=video)
             played = True
             yield result
             if video:

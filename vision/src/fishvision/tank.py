@@ -1,8 +1,4 @@
-"""Where a point in the picture sits in the tank, as the PIC expects it.
-
-The PIC works out the servo angles (lib/coords2angle.h). It needs the fish's position in
-the tank's front glass: x and y from 0 to 1, with (0, 0) at the top left.
-"""
+"""Tank bounds and normalized readout, with (0, 0) at the top left of the glass."""
 
 from dataclasses import dataclass
 

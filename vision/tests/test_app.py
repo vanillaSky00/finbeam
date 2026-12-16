@@ -12,7 +12,7 @@ from fishvision.app import (
     _model_label,
     build_ui,
 )
-from fishvision.config import DepthMethod, DepthSettings, load_settings
+from fishvision.config import DepthMethod, DepthSettings, GimbalMount, load_settings
 from fishvision.detect_fish import Box, TrackedFish
 from fishvision.pipeline import Pipeline
 from fishvision.playback import Analyzer
@@ -39,6 +39,14 @@ def test_web_controls_keep_calibration_precision_and_default_warnings():
     current = _controls(defaults, label, 0.3, DEPTH_SIZE, 21.24, 6, 66.8)
     pipeline.configure(current)
     assert pipeline.warnings == []
+
+
+def test_invalid_or_cleared_mount_never_reuses_saved_geometry():
+    settings = replace(load_settings(), gimbal=GimbalMount(3, 20))
+    raw = (_model_label(settings.fish.model), 0.3, DEPTH_FIXED, 21.24, 5, 66.8)
+    assert _controls(settings, *raw, 0, 12.5).gimbal == GimbalMount(0, 12.5)
+    for value in (None, -1, 0, float("nan")):
+        assert _controls(settings, *raw, 3, value).gimbal.glass_cm is None
 
 
 def test_confidence_keeps_tracking_but_new_model_resets_selection_and_trails(monkeypatch):
