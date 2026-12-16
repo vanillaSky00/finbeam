@@ -30,6 +30,13 @@ class Lens:
         focal_px = (width / 2) / math.tan(math.radians(horizontal_fov_deg) / 2)
         return cls(focal_px=focal_px, center_x=width / 2, center_y=height / 2)
 
+    def project(self, pixel_x: float, pixel_y: float, z_cm: float) -> "Position":
+        return Position(
+            x_cm=(pixel_x - self.center_x) * z_cm / self.focal_px,
+            y_cm=(self.center_y - pixel_y) * z_cm / self.focal_px,
+            z_cm=z_cm,
+        )
+
 
 @dataclass(frozen=True)
 class Position:
@@ -79,12 +86,7 @@ def depth_estimator(settings: DepthSettings | None) -> DepthEstimator:
 
 def locate(box: Box, lens: Lens, depth: DepthEstimator) -> Position:
     z_cm = depth.depth_cm(box, lens)
-    pixel_x, pixel_y = box.center
-    return Position(
-        x_cm=(pixel_x - lens.center_x) * z_cm / lens.focal_px,
-        y_cm=(lens.center_y - pixel_y) * z_cm / lens.focal_px,
-        z_cm=z_cm,
-    )
+    return lens.project(*box.center, z_cm)
 
 
 def calibration_warnings(settings: Settings) -> list[str]:
