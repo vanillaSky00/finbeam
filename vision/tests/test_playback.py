@@ -1,6 +1,7 @@
 from dataclasses import replace
 from unittest.mock import Mock
 
+import cv2
 import numpy as np
 import pytest
 
@@ -200,3 +201,24 @@ def test_camera_projects_box_center_and_invalidates_queued_angles(monkeypatch):
         assert laser.follow.call_args.args == (None,)
     finally:
         stream.close()
+
+
+def test_analyzer_aims_only_at_the_chosen_color_and_keeps_it_after_a_reset(monkeypatch):
+    detector = Mock()
+    detector.track.return_value = [
+        TrackedFish(1, Box(10, 10, 50, 50), 0.9),
+        TrackedFish(2, Box(110, 10, 150, 50), 0.5),
+    ]
+    monkeypatch.setattr("fishvision.pipeline.FishDetector", lambda settings: detector)
+    settings = load_settings()
+    hsv = np.zeros((60, 200, 3), np.uint8)
+    hsv[:, :100] = (14, 200, 200)  # yellow fish on the left
+    hsv[:, 100:] = (143, 45, 200)  # pale blue fish on the right
+    frame = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
+    analyzer = Analyzer(settings)
+    analyzer.set_target_color("blue")
+    result = analyzer.analyze(frame, settings, settings.tank)
+    assert [item.color for item in result.located] == ["yellow", "blue"]
+    assert result.target.fish.track_id == 2 and result.color == "blue"
+    analyzer.restart()
+    assert analyzer.analyze(frame, settings, settings.tank).target.fish.track_id == 2

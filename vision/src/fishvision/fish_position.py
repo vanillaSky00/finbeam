@@ -49,6 +49,7 @@ class Position:
 class LocatedFish:
     fish: TrackedFish
     position: Position
+    color: str | None = None  # "yellow", "green", "blue" or "red", see fish_color
 
 
 class DepthEstimator(Protocol):

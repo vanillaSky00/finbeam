@@ -57,8 +57,11 @@ class LaserControl:
                 self.link.cancel_pending()
 
 
-def build_laser_panel(laser: LaserControl, ui: gr.Blocks, *, angle_mode: bool) -> gr.Button:
-    """Returns the "next fish" button: which fish there are is up to the caller."""
+def build_laser_panel(
+    laser: LaserControl, ui: gr.Blocks, *, angle_mode: bool
+) -> tuple[gr.Button, gr.Textbox]:
+    """Returns the "next fish" button and the target color box: which fish there are is
+    up to the caller."""
     title = "雙軸雲台 · UART 角度" if angle_mode else "UART 座標"
     with gr.Accordion(title, open=True, elem_classes="laser"):
         status = gr.HTML(lambda: status_html(laser))
@@ -88,6 +91,12 @@ def build_laser_panel(laser: LaserControl, ui: gr.Blocks, *, angle_mode: bool) -
                 min_width=200,
             )
             next_fish = gr.Button("換下一隻魚", min_width=120)
+            target_color = gr.Textbox(
+                label="目標顏色",
+                placeholder="y 黃・g 綠・b 藍・r 紅，空白＝任何魚",
+                max_lines=1,
+                min_width=160,
+            )
 
     def open_link(name):
         laser.set_auto(False)
@@ -128,7 +137,7 @@ def build_laser_panel(laser: LaserControl, ui: gr.Blocks, *, angle_mode: bool) -
     gr.Timer(STATUS_REFRESH_S).tick(
         lambda: status_html(laser), None, status, show_progress="hidden", queue=False
     )
-    return next_fish
+    return next_fish, target_color
 
 
 def build_tank_edges(laser: LaserControl) -> None:

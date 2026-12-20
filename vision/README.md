@@ -34,7 +34,9 @@ Starting a stream or opening the photo tab ends the previous source. Each source
 
 ### Read the display and choose a fish
 
-Green boxes identify tracked fish. The red crosshair marks the selected fish's box center. The panel initially selects the fish with the highest confidence and keeps that ID until you press 換下一隻魚 or it remains missing for more than 15 frames. The wait depends on the processing frame rate.
+Each tracked fish gets a box in its own color, labeled with its ID and color key: Y yellow, G green, B blue or R red. A gray box means the color is unclear. The red crosshair marks the selected fish's box center. The panel initially selects the fish with the highest confidence and keeps that ID until you press 換下一隻魚 or it remains missing for more than 15 frames. The wait depends on the processing frame rate.
+
+To aim at one color, type its key in 目標顏色: y, g, b or r. The panel then picks a random fish of that color and draws that color's boxes thicker. 換下一隻魚 moves to another random fish of the same color. Clear the box to aim at any fish again. The color thresholds in `fish_color.py` were measured on GloFish tetras with the iPhone camera; other fish or lighting may need new ones.
 
 The readout shows the selected fish's pixel center, confidence, coordinates in centimeters, and normalized position inside the tank. Other visible fish appear below it. Coordinate units and origins are explained in [Coordinates and calibration](#coordinates-and-calibration).
 

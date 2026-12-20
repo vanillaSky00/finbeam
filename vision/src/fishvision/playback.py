@@ -32,6 +32,7 @@ class Analysis:
     in_tank: TankPoint | None
     angles: Angles | None = None
     angle_error: str = ""
+    color: str | None = None  # the only fish color aimed at, if one was chosen
 
 
 class Analyzer:
@@ -40,11 +41,13 @@ class Analyzer:
     def __init__(self, settings: Settings):
         self._pipeline = Pipeline(settings, show_positions=True)
         self._lock = threading.Lock()
+        self._color: str | None = None
         self._reset_selection()
 
     def _reset_selection(self) -> None:
         self._meter = FpsMeter()
         self._target = TargetLock()
+        self._target.set_color(self._color)
 
     def restart(self) -> None:
         with self._lock:
@@ -54,6 +57,12 @@ class Analyzer:
     def next_fish(self) -> None:
         with self._lock:
             self._target.switch()
+
+    def set_target_color(self, color: str | None) -> None:
+        """Aim only at fish of this color from the next frame on; None means any fish."""
+        with self._lock:
+            self._color = color
+            self._target.set_color(color)
 
     def analyze(
         self, frame: np.ndarray, settings: Settings, tank: TankEdges, *, still: bool = False
@@ -65,7 +74,8 @@ class Analyzer:
             # A photo has no next frame in which a missing fish can reappear.
             target = self._target.choose(located, 0) if still else self._target.choose(located)
             fps = 0.0 if still else self._meter.tick()
-            canvas = self._pipeline.render(frame, located, fps, FOOTER_HINT)
+            hint = FOOTER_HINT if self._color is None else f"{FOOTER_HINT}   color: {self._color}"
+            canvas = self._pipeline.render(frame, located, fps, hint, self._color)
             draw_tank(canvas, tank)
             point = None
             angles = None
@@ -81,7 +91,14 @@ class Analyzer:
                     except ValueError as error:
                         angle_error = str(error)
             return Analysis(
-                canvas, located, target, self._target.track_id, point, angles, angle_error
+                canvas,
+                located,
+                target,
+                self._target.track_id,
+                point,
+                angles,
+                angle_error,
+                self._color,
             )
 
 

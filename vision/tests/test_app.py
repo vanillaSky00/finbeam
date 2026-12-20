@@ -14,8 +14,9 @@ from fishvision.app import (
 )
 from fishvision.config import DepthMethod, DepthSettings, GimbalMount, load_settings
 from fishvision.detect_fish import Box, TrackedFish
+from fishvision.fish_position import LocatedFish, Position
 from fishvision.pipeline import Pipeline
-from fishvision.playback import Analyzer
+from fishvision.playback import Analysis, Analyzer
 
 
 def test_web_controls_keep_calibration_precision_and_default_warnings():
@@ -103,3 +104,12 @@ def test_photo_preview_preserves_colors_and_never_sends_coordinates(monkeypatch)
     assert detector.detect.call_args.args[0][0, 0].tolist() == [10, 60, 140]
     assert annotated[180, 10].tolist() == [140, 60, 10]
     link.send.assert_not_called()
+
+
+def test_readout_names_the_target_color_or_says_no_fish_has_it():
+    blank = np.zeros((4, 4, 3), np.uint8)
+    yellow = LocatedFish(TrackedFish(1, Box(0, 0, 4, 4), 0.9), Position(0, 0, 30), "yellow")
+    _, readout = _display(Analysis(blank, [yellow], yellow, 1, None, color="yellow"))
+    assert "瞄準 #1・黃色" in readout
+    _, readout = _display(Analysis(blank, [yellow], None, None, None, color="blue"))
+    assert "沒有藍色的魚" in readout

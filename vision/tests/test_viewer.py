@@ -2,7 +2,7 @@ import numpy as np
 
 from fishvision.detect_fish import Box, TrackedFish
 from fishvision.fish_position import LocatedFish, Position
-from fishvision.viewer import Trails, Viewer
+from fishvision.viewer import FISH_COLORS, Trails, Viewer
 
 ORIGIN = Position(0.0, 0.0, 30.0)
 
@@ -31,6 +31,17 @@ def test_trail_is_dropped_when_fish_leaves_view():
     trails.update([located(1, 100)])
     trails.update([])
     assert trails.points(1) == []
+
+
+def test_box_takes_its_fish_color_and_the_chosen_color_stands_out():
+    frame = np.zeros((120, 160, 3), np.uint8)
+    blue = LocatedFish(TrackedFish(1, Box(20, 40, 60, 80), 0.9), ORIGIN, "blue")
+    red = LocatedFish(TrackedFish(2, Box(100, 40, 140, 80), 0.9), ORIGIN, "red")
+    canvas = Viewer(trail_frames=5, warnings=[]).render(frame, [blue, red], 9.5, highlight="blue")
+    assert tuple(canvas[60, 20]) == FISH_COLORS["blue"]
+    assert tuple(canvas[60, 21]) == FISH_COLORS["blue"]  # chosen color: thick line
+    assert tuple(canvas[60, 100]) == FISH_COLORS["red"]
+    assert not canvas[60, 101].any()  # other colors: thin line
 
 
 def test_render_leaves_input_frame_untouched():
