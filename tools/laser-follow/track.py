@@ -5,7 +5,11 @@ The chosen fish's pixel goes through the calibrated pixel->angle map
 (map.json, from calib.py + fit.py), is corrected by the laser dot seen in the
 picture, and the angle is sent to the PIC, clamped to the safe window.
 
-    python track.py [--target red] [--dry] [--seconds 0] [--imgsz 1280]
+    python track.py [--target red] [--dry] [--skip-boundary] [--seconds 0] [--imgsz 1280]
+
+Every start first asks for a box around the tank water (Enter keeps the last
+one), then runs the boundary test and calibration in boundary.py (about a
+minute, laser moving). --skip-boundary reuses the last map.json.
 
 Choosing the target, in the window or typed in the terminal (+ Enter):
     r red   o orange   y yellow   g green   b blue-white
@@ -22,6 +26,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bench  # noqa: E402
+import boundary  # noqa: E402
 
 VISION = os.path.abspath(os.path.join(HERE, "..", "..", "vision"))
 os.chdir(VISION)  # model weights and config.yaml live here
@@ -29,6 +34,8 @@ from dataclasses import replace  # noqa: E402
 from fishvision.config import load_settings  # noqa: E402
 from fishvision.detect_fish import FishDetector  # noqa: E402
 
+NUDGE_KEYS = {"j": (-2, 0), "l": (2, 0), "i": (0, -2), "k": (0, 2)}  # +tilt aims down
+ARROW_KEYS = {37: (-2, 0), 39: (2, 0), 38: (0, -2), 40: (0, 2)}  # left, right, up, down
 COLOR_KEYS = {"r": "red", "o": "orange", "y": "yellow", "g": "green", "b": "blue"}
 DRAW = {"red": (80, 60, 255), "orange": (0, 140, 255), "yellow": (0, 230, 230),
         "green": (60, 200, 60), "blue": (255, 160, 80), None: (180, 180, 180)}
@@ -47,7 +54,6 @@ LASER_GLOW_PX = 130  # the dot's pink glow makes any fish under it look red
 
 LOST_AFTER_S = 1.0        # then the nearest fish of the same color takes over
 SETTLE_S = 0.6            # servo + camera delay before the dot is trusted
-DEG_PER_PX = (1 / 36, 1 / 32)  # slope of the bench map near the middle
 GAIN = 0.6                # share of the seen error corrected per step
 MAX_BIAS = 6.0            # degrees
 MAX_DOT_JUMP_PX = 250     # a dot farther than this from the fish is a misread
@@ -110,20 +116,44 @@ class ColorVotes:
 
 
 class AngleMap:
-    """Pixel -> integer angle, by nearest point of the fitted angle->pixel map."""
+    """The startup check's map (map.json): pixel -> angle, only inside the
+    outline of angles whose dot was seen in the water."""
 
     def __init__(self, path):
         m = json.load(open(path))
-        x0, x1 = m["x_range"]; y0, y1 = m["y_range"]
-        self.x_range, self.y_range = (x0, x1), (y0, y1)
+        self.cx, self.cy = np.array(m["cx"]), np.array(m["cy"])
+        self.roi = tuple(m["roi"])
+        hull = np.array(m["hull"], np.float32)
+        (x0, y0), (x1, y1) = hull.min(0), hull.max(0)
+        inside = lambda pts: np.array([cv2.pointPolygonTest(hull, (float(x), float(y)), False) >= 0
+                                       for x, y in pts])
         xs, ys = np.meshgrid(np.arange(x0, x1 + 0.01, 0.25), np.arange(y0, y1 + 0.01, 0.25))
-        self.ang = np.stack([xs.ravel(), ys.ravel()], 1)
-        x, y = self.ang[:, 0], self.ang[:, 1]
-        F = np.stack([np.ones_like(x), x, y, x * y, x * x, y * y], 1)
-        self.pix = np.stack([F @ np.array(m["cx"]), F @ np.array(m["cy"])], 1)
+        fine = np.stack([xs.ravel(), ys.ravel()], 1)
+        self.ang = fine[inside(fine)]
+        self.pix = self.pixel(self.ang[:, 0], self.ang[:, 1])
+        xs, ys = np.meshgrid(np.arange(np.ceil(x0), x1 + 0.01), np.arange(np.ceil(y0), y1 + 0.01))
+        whole = np.stack([xs.ravel(), ys.ravel()], 1)
+        self.commands = whole[inside(whole)].astype(int)  # the PIC takes whole degrees
+
+    def pixel(self, x, y):
+        F = np.stack([np.ones_like(x), x, y, x * y, x * x, y * y], -1)
+        return np.stack([F @ self.cx, F @ self.cy], -1)
 
     def angle(self, px, py):
+        """Angle whose dot lands nearest (px, py), within the outline."""
         return self.ang[np.argmin(((self.pix - (px, py)) ** 2).sum(1))]
+
+    def command(self, angle):
+        """Nearest whole-degree angle inside the outline."""
+        return tuple(int(v) for v in self.commands[np.argmin(((self.commands - angle) ** 2).sum(1))])
+
+    def degrees(self, angle, err_px):
+        """A pixel error near angle as an angle change: inverse of the local slope,
+        so a new scale or a flipped mount is handled."""
+        x, y = np.array([angle[0]]), np.array([angle[1]])
+        p = self.pixel(x, y)[0]
+        J = np.stack([self.pixel(x + 0.5, y)[0] - p, self.pixel(x, y + 0.5)[0] - p], 1) / 0.5
+        return np.linalg.solve(J, err_px)
 
 
 class Target:
@@ -192,12 +222,22 @@ def main():
     ap.add_argument("--seconds", type=float, default=0, help="0 = until q")
     ap.add_argument("--imgsz", type=int, default=1280)
     ap.add_argument("--no-window", action="store_true")
+    ap.add_argument("--start", help="X,Y: an angle known to put the dot in the water")
+    ap.add_argument("--offset", help="X,Y degrees added to every aim (j/l/i/k change it live)")
+    ap.add_argument("--skip-boundary", action="store_true",
+                    help="reuse the last map.json instead of the startup boundary test")
     a = ap.parse_args()
 
     det = FishDetector(replace(load_settings().fish, image_size=a.imgsz))
-    amap = AngleMap(os.path.join(HERE, "map.json"))
     cam = bench.Cam()
     pic = None if a.dry else bench.Pic()
+    roi = boundary.choose_roi(cam, not (a.no_window or a.skip_boundary))
+    if pic and not a.skip_boundary:
+        print("keep hands out of the tank: the laser sweeps it now", flush=True)
+        boundary.run(pic, cam, roi, boundary.parse_start(a.start), log=lambda m: print(m, flush=True))
+    amap = AngleMap(boundary.MAP_PATH)
+    if tuple(amap.roi) != tuple(roi):
+        print("warning: map.json was made with another water box; run without --skip-boundary", flush=True)
     votes = ColorVotes()
     first_pos, moved = {}, set()  # the red Mr Aqua logo is a "fish" that never moves
     start = a.target.strip().lower()
@@ -211,13 +251,16 @@ def main():
                              and clicks.append((x / VIEW_SCALE, y / VIEW_SCALE)))
     print(f">> target: {target.describe()}", flush=True)
     sent, sent_at, bias = None, 0.0, np.zeros(2)
+    nudge = np.array(boundary.parse_start(a.offset) or (0, 0), float)  # manual fix: j/l pan, i/k tilt
     typed, snap_at = "", 0.0
     t_end = time.time() + a.seconds if a.seconds else float("inf")
     try:
         while time.time() < t_end:
             f = cam.fresh()
             now = time.time()
-            dot, _ = bench.find_dot(f)
+            dot, _ = bench.find_dot(f, roi)
+            if dot and not bench.inside(dot, roi):
+                dot = None
             fish = det.track(f)
             for x in fish:
                 c = np.array(x.box.center)
@@ -243,18 +286,16 @@ def main():
             if chosen:
                 cx, cy = chosen.box.center
                 base = amap.angle(cx, cy) + bias
-                raw = (int(round(base[0])), int(round(base[1])))
-                ang = (int(np.clip(raw[0], *amap.x_range)), int(np.clip(raw[1], *amap.y_range)))
+                ang = amap.command(base)
+                clamped = np.hypot(*(base - ang)) > 0.75  # the fish is beyond the safe outline
                 err = np.array([cx, cy]) - dot if dot else None
                 # learn only from a settled, unclamped aim and a believable dot
-                if (err is not None and raw == ang and sent == ang and now - sent_at > SETTLE_S
+                if (err is not None and not clamped and sent == ang and now - sent_at > SETTLE_S
                         and np.hypot(*err) < MAX_DOT_JUMP_PX):
-                    bias = np.clip(bias + GAIN * err * DEG_PER_PX, -MAX_BIAS, MAX_BIAS)
-                    base = amap.angle(cx, cy) + bias
-                    ang = (int(np.clip(round(base[0]), *amap.x_range)),
-                           int(np.clip(round(base[1]), *amap.y_range)))
+                    bias = np.clip(bias + GAIN * amap.degrees(base, err), -MAX_BIAS, MAX_BIAS)
+                    ang = amap.command(amap.angle(cx, cy) + bias)
                 if pic and ang != sent:
-                    pic.move(*ang, wait=False)
+                    pic.move(*(np.array(ang) + nudge), wait=False)
                     pic.s.reset_input_buffer()
                     sent, sent_at = ang, time.time()
 
@@ -273,7 +314,7 @@ def main():
             if dot:
                 cv2.circle(im, (int(dot[0] * VIEW_SCALE), int(dot[1] * VIEW_SCALE)), 18, (0, 255, 255), 2)
             cv2.rectangle(im, (0, 0), (1280, 34), (0, 0, 0), -1)
-            cv2.putText(im, f"target: {target.describe()}   keys: r o y g b | ID+Enter | click | space stop | q"
+            cv2.putText(im, f"target: {target.describe()}   keys: r o y g b | ID+Enter | click | arrows nudge | space stop | q"
                         f"   {typed}", (8, 23), 0, 0.6, (255, 255, 255), 1)
             if now > snap_at:  # for checking from the terminal
                 snap_at = now + 2
@@ -295,6 +336,9 @@ def main():
                     target.command("-", colors)
                 elif ch == "q" or key == 27:
                     return
+                elif ch in NUDGE_KEYS or key in ARROW_KEYS:
+                    nudge += NUDGE_KEYS.get(ch) or ARROW_KEYS[key]; sent = None  # resend with the new offset
+                    print(f">> offset {nudge.tolist()}", flush=True)
                 elif ch in COLOR_KEYS:
                     typed = ""
                     target.command(ch, colors)
