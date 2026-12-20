@@ -1,9 +1,10 @@
 import gradio as gr
 import pytest
 
+from fishvision.camera_to_laser import Angles
 from fishvision.config import TankEdges
 from fishvision.laser_panel import LaserControl, status_html
-from fishvision.link import LinkStatus
+from fishvision.link import SIMULATED_PORT, LinkStatus
 from fishvision.tank import TankPoint
 
 FISH = TankPoint(0.75, 0.25)
@@ -47,6 +48,16 @@ def test_manual_position_switches_auto_aim_off():
     laser.send_by_hand(TankPoint(0.5, 0.5))
     laser.follow(FISH)
     assert laser.link.sent == [TankPoint(0.5, 0.5)]
+
+
+def test_video_angles_can_only_go_to_simulation():
+    laser = laser_control()
+    laser.set_auto(True)
+    laser.follow(Angles(1, 2), from_video=True)
+    assert not laser.link.sent
+    laser.link.status = LinkStatus(port=SIMULATED_PORT)
+    laser.follow(Angles(1, 2), from_video=True)
+    assert laser.link.sent == [Angles(1, 2)]
 
 
 @pytest.mark.parametrize("event", ["lost", "disabled", "tank_changed"])
@@ -102,3 +113,12 @@ def test_status_escapes_text_from_the_serial_port():
     laser = laser_control()
     laser.link.status = LinkStatus(port="COM9", sent="0.5,0.5", received="ERR <b>")
     assert "ERR &lt;b&gt;" in status_html(laser)
+
+
+def test_idle_prompt_status_does_not_claim_a_motor_reply():
+    laser = laser_control()
+    assert "尚未收到雲台提示" in status_html(laser)
+    laser.link.status = LinkStatus(port="COM9", prompt_seen=True)
+    assert "已收到雲台提示，尚未測試傳送" in status_html(laser)
+    laser.link.status = LinkStatus(port=SIMULATED_PORT)
+    assert "雲台提示" not in status_html(laser)

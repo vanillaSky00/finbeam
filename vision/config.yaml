@@ -1,4 +1,4 @@
-# All settings. fish-calibrate writes the calibration section at the bottom.
+# Persistent settings for fish-ui and fish-detect.
 
 camera:
   source: 0                    # 0 = built-in Mac camera, 1 = USB camera, or a video file path
@@ -13,24 +13,29 @@ fish:
   classes: [Fish, Goldfish]    # class names in that model to keep
   confidence: 0.25             # score required to start a new track
   stationary_frames: 10       # hide still, low-color fittings after this many frames (0 disables)
-  image_size: 960              # inference long edge in pixels
+  image_size: 1920             # inference long edge in pixels; the iPhone at ~50 cm found no fish at 960
   swap_red_blue: true          # helps with fluorescent tetras under this tank light
 
 # How far each fish is from the camera (z). Empty = estimate from apparent size
 # with a 5 cm fish; the viewer then shows "z not configured". To configure, use one of:
 #   depth: {method: fixed, distance_cm: 40}          # every fish at one distance (thin tank)
 #   depth: {method: apparent_size, fish_length_cm: 6} # your fish's real length
-depth: {method: fixed, distance_cm: 21.24}  # nominal lens-to-front-glass distance
+depth: {method: fixed, distance_cm: 26}  # iPhone lens to the front glass (bench, 2026-12-17)
 
 view:
   trail_frames: 30             # how many past positions each fish's trail shows
 
 # Edges of the tank's front glass in the picture, as fractions of its width and height.
-# The PIC gets the fish's position inside this rectangle. 0, 0, 1, 1 = the whole picture.
+# Automatic output only includes points inside this rectangle. Default = full frame.
 tank: {left: 0, top: 0, right: 1, bottom: 1}
 
 parasite: {}
 serial: {baud: 1200}           # must match the firmware
 
-# --- written by fish-calibrate ---
-calibration: {}
+# Signed pan,tilt in degrees for firmware/gimbal/example/main.c.
+# Blank measurements disable automatic angles until entered in the web panel.
+# Remove this section to use the earlier normalized X,Y protocol.
+gimbal:
+  right_cm: 0    # Laser, iPhone and tank stand in one line.
+  up_cm: 12      # Laser pivot is 12 cm above the iPhone lens.
+  glass_cm: 47   # Laser pivot is 21 cm behind the lens, so 26 + 21 cm from the glass.

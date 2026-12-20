@@ -6,6 +6,7 @@ from fishvision.config import (
     CONFIG_PATH,
     DepthMethod,
     DepthSettings,
+    GimbalMount,
     TankEdges,
     load_settings,
 )
@@ -71,3 +72,10 @@ def test_tank_edges_and_baud_are_read_with_defaults(tmp_path):
 def test_crossed_tank_edges_are_rejected(tmp_path):
     with pytest.raises(ValueError, match="left < right"):
         load_settings(write_config(tmp_path, "tank: {left: 0.9, right: 0.1}\n"))
+
+
+def test_legacy_output_and_mount_defaults(tmp_path):
+    assert load_settings(write_config(tmp_path, "")).gimbal is None
+    assert load_settings(write_config(tmp_path, "gimbal: {}")).gimbal == GimbalMount()
+    raw = "gimbal: {right_cm: -4, glass_cm: 18}"
+    assert load_settings(write_config(tmp_path, raw)).gimbal == GimbalMount(-4, 18, 0)

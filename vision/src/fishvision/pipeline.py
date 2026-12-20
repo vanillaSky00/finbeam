@@ -7,6 +7,7 @@ import numpy as np
 
 from fishvision.config import DepthMethod, Settings
 from fishvision.detect_fish import FishDetector
+from fishvision.fish_color import ColorVotes, classify
 from fishvision.fish_position import (
     DEFAULT_HORIZONTAL_FOV_DEG,
     Lens,
@@ -30,6 +31,7 @@ class Pipeline:
         self.warnings: list[str] = []
         self._update_projection(settings)
         self._viewer = self._new_viewer()
+        self._colors = ColorVotes()
 
     def _new_viewer(self) -> Viewer:
         viewer = Viewer(self._settings.view.trail_frames, self.warnings)
@@ -54,6 +56,7 @@ class Pipeline:
         reset = replace(previous.fish, confidence=settings.fish.confidence) != settings.fish
         if reset:
             self._detector = None
+            self._colors = ColorVotes()
         elif self._detector is not None and previous.fish.confidence != settings.fish.confidence:
             self._detector.confidence = settings.fish.confidence
         self._settings = settings
@@ -67,8 +70,11 @@ class Pipeline:
         if self._detector is not None:
             self._detector.reset_tracking()
         self._viewer = self._new_viewer()
+        self._colors = ColorVotes()
 
-    def locate_fish(self, frame: np.ndarray, *, still: bool = False) -> list[LocatedFish]:
+    def locate_fish(
+        self, frame: np.ndarray, *, still: bool = False, include_new: bool = False
+    ) -> list[LocatedFish]:
         if self._detector is None:
             self._detector = FishDetector(self._settings.fish)
         height, width = frame.shape[:2]
@@ -76,14 +82,27 @@ class Pipeline:
         if still:
             self._viewer = self._new_viewer()
             found = self._detector.detect(frame)
+        elif include_new:
+            found = self._detector.track(frame, include_new=True)
         else:
             found = self._detector.track(frame)
-        return [LocatedFish(fish, locate(fish.box, lens, self._depth)) for fish in found]
+        colors = {fish.track_id: classify(frame, fish.box) for fish in found}
+        if not still:  # a photo's IDs start again at 1, so there is nothing to vote over
+            colors = self._colors.update(colors)
+        return [
+            LocatedFish(fish, locate(fish.box, lens, self._depth), colors[fish.track_id])
+            for fish in found
+        ]
 
     def render(
-        self, frame: np.ndarray, located: list[LocatedFish], fps: float, footer_hint: str = KEY_HINT
+        self,
+        frame: np.ndarray,
+        located: list[LocatedFish],
+        fps: float,
+        footer_hint: str = KEY_HINT,
+        highlight: str | None = None,
     ) -> np.ndarray:
-        return self._viewer.render(frame, located, fps, footer_hint)
+        return self._viewer.render(frame, located, fps, footer_hint, highlight)
 
     def toggle_positions(self) -> None:
         self._show_positions = not self._show_positions

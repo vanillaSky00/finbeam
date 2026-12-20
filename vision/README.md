@@ -34,7 +34,9 @@ Starting a stream or opening the photo tab ends the previous source. Each source
 
 ### Read the display and choose a fish
 
-Green boxes identify tracked fish. The red crosshair marks the selected fish's box center. The panel initially selects the fish with the highest confidence and keeps that ID until you press 換下一隻魚 or it remains missing for more than 15 frames. The wait depends on the processing frame rate.
+Each tracked fish gets a box in its own color, labeled with its ID and color key: Y yellow, G green, B blue or R red. A gray box means the color is unclear. The red crosshair marks the selected fish's box center. The panel initially selects the fish with the highest confidence and keeps that ID until you press 換下一隻魚 or it remains missing for more than 15 frames. The wait depends on the processing frame rate.
+
+To aim at one color, type its key in 目標顏色: y, g, b or r. The panel then picks a random fish of that color and draws that color's boxes thicker. 換下一隻魚 moves to another random fish of the same color. Clear the box to aim at any fish again. The color thresholds in `fish_color.py` were measured on GloFish tetras with the iPhone camera; other fish or lighting may need new ones.
 
 The readout shows the selected fish's pixel center, confidence, coordinates in centimeters, and normalized position inside the tank. Other visible fish appear below it. Coordinate units and origins are explained in [Coordinates and calibration](#coordinates-and-calibration).
 
@@ -46,14 +48,63 @@ Open 魚缸範圍 and align the left, right, top and bottom sliders with the fro
 
 The normalized position uses `(0, 0)` at the tank's upper left and `(1, 1)` at its lower right. A selected fish outside the rectangle produces no automatic position update.
 
+### Motor setup
+
+The Mac converts the selected point on the glass to signed pan and tilt for
+the [PIC18F4520 gimbal example](../firmware/gimbal/example/main.c).
+Measure from the **rotation center** of the mount. The centered mount and the
+camera must face the glass straight on, with parallel axes.
+
+| Setting | Measurement |
+|---|---|
+| 距離設定 → 固定距離 | Lens to glass. The original setup used 21.24 cm and a 66.8° horizontal field of view. |
+| 雲台位置 → X | Horizontal pivot offset from the lens, positive to the right when looking toward the glass, negative to the left. Enter 0 if aligned. |
+| 雲台位置 → Y | Vertical pivot offset from the lens, positive above and negative below. Enter 0 for equal heights. |
+| 雲台位置 → Z | Perpendicular distance from the pivot to the glass, in cm. |
+
+Enter X, Y and Z in 雲台位置, or save them as `gimbal.right_cm`, `gimbal.up_cm`
+and `gimbal.glass_cm` in [config.yaml](config.yaml). Blank measurements and apparent-size depth
+disable automatic motor commands. The preview shows angles even when disconnected.
+With a single camera, the point lies on the reference plane. A fish behind the
+glass can appear displaced from the pivot's viewpoint.
+
+The current bench estimate puts the lens 26.5 cm from the glass, halfway between
+26 and 27 cm. The pivot is centered horizontally, 5 cm above the lens and 5 cm
+farther back. This gives X = 0, Y = +5 and Z = 31.5 cm. If the lens distance
+changes, update both distances. Verify the field of view with a ruler again.
+
+From `vision/`, preview the center of a 1280 × 720 image with the current
+settings and then with an example mount at the same height as the lens.
+
+```sh
+uv run fish-calibrate 640 360
+uv run fish-calibrate 640 360 --right-cm 4 --up-cm 0 --glass-cm 18
+```
+
+Expect 0° pan and −9° tilt for the current setup, then −13° pan and 0° tilt for the example.
+Use `--width` and `--height` for other resolutions.
+The preview uses the YAML camera settings and opens no serial port.
+
 ### Test simulated UART
 
-1. Under 雷射控制, select 模擬模式（不用接硬體） in COM port and press 連線.
-2. Enter X = `0.75` and Y = `0.25`, then press 送出位置. The status should show `0.750,0.250` and the simulated reply `OK 0.750,0.250`.
-3. Play a video and enable 自動瞄準 to send the selected fish's normalized position. Pressing 送出位置 switches automatic updates off.
-4. Disable 自動瞄準 or stop playback to discard queued automatic positions. Source changes and loss of the selected fish also clear that queue. A write already taken by the serial worker cannot be recalled.
+1. Under 雙軸雲台, select 模擬模式（不用接硬體） and press 連線.
+2. Enter horizontal `-5` and vertical `3`, then press 送出角度. Look for `-5,3` and `X=-5 Y=3`. 雲台回正 sends `0,0`.
+3. With the measurements filled in, play a video and enable 自動跟隨. Compare the angle preview with the latest sent pair. At most two updates are sent per second.
+4. A manual command turns off automatic updates. Stopping playback, losing the point, changing settings or disabling 自動跟隨 discards pending automatic updates. A write already taken by the worker cannot be recalled.
 
-Physical PIC18F4520 UART communication, servos and laser operation remain untested. The [proposed protocol](../docs/architecture.md#serial-protocol) needs agreement with the firmware. See [Testing without a tank](docs/testing-without-a-tank.md) for additional checks.
+### Check the motors
+
+For the first hardware check, use the bare mount with a paper pointer and a
+marked board. Keep any light source disconnected. Select the adapter's
+`/dev/cu.*` port and press 連線. Each connection starts with automatic updates off.
+Before sending a command, wait for 已收到雲台提示. This checks that the example's
+idle prompt reaches the Mac. Opening the port alone only confirms access to the adapter.
+Check 雲台回正 and small single-axis movements before starting 鏡頭 → 開始.
+Verify the preview and the tank rectangle, then enable 自動跟隨.
+Only the live camera can drive a physical port automatically. Stopping updates
+leaves the last commanded position in effect. The PIC reply confirms parsing
+only. See the [UART protocol](../docs/architecture.md#serial-protocol) and
+[testing guide](docs/testing-without-a-tank.md).
 
 ## CLI viewer
 
@@ -89,7 +140,7 @@ Sample fish across several frames and locations. Count unmatched clicks separate
 | Centimeters | Image center projected onto the glass | Right | Up |
 | Normalized tank position | Top left of the marked tank rectangle | Right, from 0 to 1 | Down, from 0 to 1 |
 
-With the default fixed depth, **Z is the reference distance to the front glass**. Fish can swim behind that plane, and their actual depth remains unknown. Depth and refraction affect the accuracy of underwater positions. The normalized X/Y sent over UART are separate from the centimeter readout. See the [coordinate model](../docs/architecture.md#fish-position).
+With the default fixed depth, **Z is the reference distance to the front glass**. Fish can swim behind that plane, and their actual depth remains unknown. Depth and refraction affect the accuracy of underwater positions. Normalized X/Y define the tank bounds. The motor calculation uses the centimeter coordinates. See the [coordinate model](../docs/architecture.md#from-camera-to-motor).
 
 Under 距離設定, 固定距離 projects X/Y onto the plane at 參考平面距離. 用魚的大小估 estimates depth from the entered 魚長 and detected box size. The latter changes when a fish turns. Use the ruler procedure to validate centimeter readings.
 
@@ -101,7 +152,7 @@ In the original 1280 × 720 setup, 10 cm spanned 457 pixels. The configured dist
 
 1. Face the camera straight at the glass. Check focus and framing, especially if the laptop is close to the tank. Keep it still and restart the viewer to reset track history.
 2. Check detection under the new lighting. The defaults suit fluorescent tetras. Try `fish.swap_red_blue: false` for other colors. If pale fish disappear while hovering, set `fish.stationary_frames: 0`. The filter stores no tank coordinates.
-3. Repeat the ruler measurement before using centimeter values. Recalibrate after changing the computer, camera, aquarium, camera position, resolution or crop. Recheck the tank rectangle in the web panel.
+3. Repeat the ruler measurement before using centimeter values. Recalibrate after changing the computer, camera, aquarium, camera position, resolution or crop. Recheck the tank rectangle and [measure the mount offsets](#motor-setup) again.
 
 ## Settings
 
@@ -119,7 +170,8 @@ Edit [config.yaml](config.yaml) and restart the application. Web controls take e
 | `fish.stationary_frames` | Number of consecutive observations before filtering still, low-color objects. Set to `0` to disable. |
 | `depth` | Choose `fixed` for a reference plane or `apparent_size` to estimate depth from fish length. Leaving it empty assumes a 5 cm fish and shows a warning. |
 | `view.trail_frames` | Number of past positions to show per fish. |
-| `tank` | Left, top, right and bottom edges as fractions of the frame. Used for normalized UART positions. |
+| `tank` | Left, top, right and bottom edges as fractions of the frame. Used to exclude points outside the glass. |
+| `gimbal` | Measured pivot position for signed pan and tilt. Remove this section only for a receiver using the legacy normalized XY format. |
 | `serial.baud` | UART baud rate, currently `1200`. Must match the firmware for a physical connection. |
 
 On ten saved frames at 960 px, swapping red and blue increased the mean number of boxes scoring at least 0.25 from 16.1 to 24.7 before tracking. This count includes false positives. Tank fittings can trigger detections and IDs can change when fish overlap.
@@ -128,7 +180,9 @@ On ten saved frames at 960 px, swapping red and blue increased the mean number o
 
 The [live tracking report](docs/tracking-test.md) records the Mac camera's 30-second test with real aquarium fish. After the Python refactor, the CLI and web video playback each produced 177 matching observations across the same 10 saved tank frames. Boxes, IDs, confidence and coordinates matched `main` at `50694ce`.
 
-This comparison checks that both interfaces use the same pipeline. It does not measure underwater centimeter accuracy. Overlapping fish can lose IDs, tank fittings can produce false positives, and smoothing can lag motion. The latest web camera stream still needs a live check. Hardware UART has only been tested in simulation.
+This comparison checks that both interfaces use the same pipeline. It does not measure underwater centimeter accuracy. Overlapping fish can lose IDs, tank fittings can produce false positives, and smoothing can lag motion.
+
+For motor output, a 121-point grid matched the C angle calculation after converting its 90° center to 0°. Replaying the 10 saved frames through the camera callback and a virtual serial port produced 10 matching replies from the example's C parser running on the Mac. This used example mount measurements and a stub for the servos. A separate five-second Mac camera check processed 26 frames with no selected target and sent zero commands. Physical UART, servo movement and pointing accuracy still need a bench test.
 
 ## Development
 
@@ -139,4 +193,4 @@ uv run pytest -m slow  # pipeline tests with real model weights
 
 Both interfaces use `pipeline.py` for detection, tracking, projection and drawing. `main.py` runs the CLI. `app.py` builds the web panel, and `playback.py` manages analysis and stream lifetime. `laser_panel.py` manages the panel's send controls, while `link.py` owns serial I/O and simulation. See the [architecture notes](../docs/architecture.md#data-flow).
 
-The planned OpenCV check will look for a dark marker inside each fish box in at least 5 of the last 10 frames. The marker detector and `fish-calibrate` hardware command are placeholders. The Python serial link is implemented, with the physical PIC connection awaiting validation. Use the [ruler calculator](src/fishvision/calibration/README.md) for the front glass.
+The marker detector is still a placeholder. Use the [ruler calculator](src/fishvision/calibration/README.md) for the front glass and `fish-calibrate` to preview motor angles.

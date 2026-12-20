@@ -89,3 +89,14 @@ def test_raising_confidence_stops_new_tracks(monkeypatch):
     detector.confidence = 0.6
     assert detector.detect(frame) == []
     assert detector.confidence == 0.6
+
+
+@pytest.mark.parametrize("include_new", [True, False])
+def test_only_preview_shows_a_new_track_before_confirmation(monkeypatch, include_new):
+    detector, frame = _fake_detector(monkeypatch, (0.15, 0.9, 0.9))
+    assert detector.track(frame, include_new=include_new) == []
+    first = detector.track(frame, include_new=include_new)
+    assert len(first) == int(include_new)
+    confirmed, = detector.track(frame, include_new=include_new)
+    if include_new:
+        assert first[0].track_id == confirmed.track_id

@@ -13,7 +13,13 @@ from fishvision.fish_position import LocatedFish
 Bgr = tuple[int, int, int]
 
 FONT = cv2.FONT_HERSHEY_SIMPLEX
-BOX_COLOR = (80, 200, 120)  # BGR green
+BOX_COLOR = (200, 200, 200)  # BGR light gray: a fish whose color is unclear
+FISH_COLORS: dict[str, Bgr] = {  # BGR, close to each fish's own color
+    "yellow": (0, 215, 255),
+    "green": (80, 200, 120),
+    "blue": (255, 150, 60),
+    "red": (120, 60, 255),
+}
 TRAIL_COLOR = (255, 200, 60)  # BGR light blue
 WARNING_COLOR = (0, 190, 255)  # BGR amber
 TEXT_COLOR = (255, 255, 255)
@@ -53,14 +59,20 @@ class Viewer:
         self.show_positions = False
 
     def render(
-        self, frame: np.ndarray, located: list[LocatedFish], fps: float, footer_hint: str = KEY_HINT
+        self,
+        frame: np.ndarray,
+        located: list[LocatedFish],
+        fps: float,
+        footer_hint: str = KEY_HINT,
+        highlight: str | None = None,
     ) -> np.ndarray:
-        """Return a copy of the frame with everything drawn on it."""
+        """Return a copy of the frame with everything drawn on it. Boxes of the highlight
+        color stand out and the others step back."""
         canvas = frame.copy()
         self._trails.update(located)
         for item in located:
             self._draw_trail(canvas, item.fish.track_id)
-            _draw_fish(canvas, item, self.show_positions)
+            _draw_fish(canvas, item, self.show_positions, highlight)
         _draw_lines(canvas, self._warnings, WARNING_COLOR)
         _draw_footer(canvas, f"{fps:4.1f} FPS   fish {len(located)}   {footer_hint}")
         return canvas
@@ -71,17 +83,23 @@ class Viewer:
             cv2.polylines(canvas, [np.array(points, np.int32)], False, TRAIL_COLOR, 2, cv2.LINE_AA)
 
 
-def _draw_fish(canvas: np.ndarray, item: LocatedFish, show_positions: bool) -> None:
+def _draw_fish(
+    canvas: np.ndarray, item: LocatedFish, show_positions: bool, highlight: str | None = None
+) -> None:
     box, position = item.fish.box, item.position
+    color = FISH_COLORS.get(item.color, BOX_COLOR)
+    thickness = 2 if highlight is None else 3 if item.color == highlight else 1
     top_left = (int(box.left), int(box.top))
-    cv2.rectangle(canvas, top_left, (int(box.right), int(box.bottom)), BOX_COLOR, 2)
+    cv2.rectangle(canvas, top_left, (int(box.right), int(box.bottom)), color, thickness)
     x, y = box.center
-    cv2.drawMarker(canvas, (round(x), round(y)), BOX_COLOR, cv2.MARKER_CROSS, 11, 2)
+    cv2.drawMarker(canvas, (round(x), round(y)), color, cv2.MARKER_CROSS, 11, 2)
     label = f"#{item.fish.track_id}"
+    if item.color is not None:
+        label += f" {item.color[0].upper()}"  # the key that picks this color
     if show_positions:
         label += f" ({x:.0f}, {y:.0f}) px"
         label += f"  x {position.x_cm:.1f}  y {position.y_cm:.1f}  z {position.z_cm:.2f} cm"
-    _put_text(canvas, label, (top_left[0], max(top_left[1] - 8, 16)), BOX_COLOR)
+    _put_text(canvas, label, (top_left[0], max(top_left[1] - 8, 16)), color)
 
 
 def _draw_lines(canvas: np.ndarray, lines: list[str], color: Bgr) -> None:

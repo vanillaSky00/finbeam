@@ -8,6 +8,7 @@ Three sources (camera, video, photo) share one feed, one x/y/z readout and one s
 controls (model, confidence, how z is worked out).
 """
 
+import html
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
@@ -17,6 +18,7 @@ import gradio as gr
 import numpy as np
 
 from fishvision.config import DepthMethod, DepthSettings, Settings, load_settings
+from fishvision.fish_color import parse_color
 from fishvision.fish_position import DEFAULT_FISH_LENGTH_CM, DEFAULT_HORIZONTAL_FOV_DEG, LocatedFish
 from fishvision.laser_panel import LaserControl, build_laser_panel, build_tank_edges
 from fishvision.link import PicLink
@@ -38,6 +40,8 @@ CAMERA_HINT_ZH = (
     "Windows 到「設定 > 隱私權與安全性 > 相機」開啟「讓桌面應用程式存取相機」。"
 )
 WAITING_TEXT = "選一個來源開始：鏡頭按「開始」，或放一段測試影片、一張測試照片。"
+COLOR_NAMES_ZH = {"yellow": "黃", "green": "綠", "blue": "藍", "red": "紅"}
+COLOR_HINT_ZH = "目標顏色請打 y（黃）、g（綠）、b（藍）或 r（紅）；空白＝任何魚。"
 STYLE_PATH = Path(__file__).with_name("app.css")
 # The palette is designed for light mode; without this, a browser set to dark mode
 # makes Gradio switch to dark colours and the title becomes unreadable.
@@ -97,6 +101,14 @@ def _display(result: Analysis) -> tuple[np.ndarray, str]:
 
 def _target_html(result: Analysis) -> str:
     target, located = result.target, result.located
+    if result.color is not None and not any(item.color == result.color for item in located):
+        name = COLOR_NAMES_ZH[result.color]
+        return (
+            '<div class="readout readout--empty">'
+            f'<p class="readout-title">沒有{name}色的魚</p>'
+            f"<p>畫面裡還沒認出{name}色的魚，先不送位置。</p>"
+            f"{_other_fish_html(located, None)}</div>"
+        )
     if target is None and located:
         aimed_id = result.selected_id
         return (
@@ -112,6 +124,14 @@ def _target_html(result: Analysis) -> str:
         )
     x, y = aim_point(target)
     p = target.position
+    motor = ""
+    if result.angles is not None:
+        motor = (
+            f'<p class="readout-note">雲台預覽　水平 {result.angles.pan}°　'
+            f'俯仰 {result.angles.tilt}°</p>'
+        )
+    elif result.angle_error:
+        motor = f'<p class="readout-note">暫停輸出。{html.escape(result.angle_error)}</p>'
     axes = "".join(
         f'<div class="axis"><span class="axis-name">{name}</span>'
         f'<span class="axis-value">{value}</span><span class="axis-unit">cm</span>'
@@ -124,13 +144,18 @@ def _target_html(result: Analysis) -> str:
     )
     return (
         '<div class="readout">'
-        f'<p class="readout-title">瞄準 #{target.fish.track_id}</p>'
+        f'<p class="readout-title">瞄準 #{target.fish.track_id}{_color_text(target)}</p>'
         f'<div class="axes">{axes}</div>'
         f'<p class="readout-note">畫面座標 ({x}, {y}) px，信心度 {target.fish.confidence:.2f}</p>'
         f'<p class="readout-note">{_in_tank_text(result.in_tank)}</p>'
+        f"{motor}"
         f"{_other_fish_html(located, target)}"
         "</div>"
     )
+
+
+def _color_text(fish: LocatedFish) -> str:
+    return f"・{COLOR_NAMES_ZH[fish.color]}色" if fish.color is not None else ""
 
 
 def _in_tank_text(in_tank: TankPoint | None) -> str:
@@ -159,6 +184,7 @@ def _controls(
     distance_cm,
     fish_length_cm,
     fov_deg,
+    *mount_values,
 ) -> Settings:
     """Convert Gradio values once per change, preserving unconfigured defaults."""
     if depth_mode == DEPTH_FIXED:
@@ -170,8 +196,17 @@ def _controls(
     fov = float(fov_deg)
     if settings.camera.horizontal_fov_deg is None and fov == DEFAULT_HORIZONTAL_FOV_DEG:
         fov = None
+    mount = settings.gimbal
+    if mount is not None and mount_values:
+        right, up, glass = mount_values
+        # Clear invalid measurements so playback cannot reuse the previous geometry.
+        try:
+            mount = replace(mount, right_cm=right, up_cm=up, glass_cm=glass)
+        except ValueError:
+            mount = replace(mount, right_cm=None, glass_cm=None)
     return replace(
         settings,
+        gimbal=mount,
         fish=replace(settings.fish, model=MODELS[model_label], confidence=float(confidence)),
         camera=replace(settings.camera, horizontal_fov_deg=fov),
         depth=depth,
@@ -191,7 +226,7 @@ def build_ui() -> gr.Blocks:
         with gr.Row(elem_classes="masthead"):
             gr.HTML(
                 '<h1 class="brand">finbeam 找魚台</h1>'
-                '<p class="lede">綠框是找到的魚，紅色準心是雷射要打的位置。</p>'
+                '<p class="lede">綠框是找到的魚，紅色準心標示目前選取的魚。</p>'
             )
 
         with gr.Row(equal_height=False, elem_classes="workbench"):
@@ -287,13 +322,45 @@ def build_ui() -> gr.Blocks:
                                 value=settings.camera.horizontal_fov_deg
                                 or DEFAULT_HORIZONTAL_FOV_DEG,
                             )
+                    mount_inputs = []
+                    if settings.gimbal is not None:
+                        with gr.Tab("雲台位置"):
+                            gr.HTML(
+                                '<p class="footnote">從鏡頭朝玻璃看，量到雲台旋轉中心。'
+                                '鏡頭到玻璃的距離請在「距離設定」填寫。</p>'
+                            )
+                            with gr.Row():
+                                right = gr.Number(
+                                    label="相對鏡頭的水平偏移 X（cm，右正左負）",
+                                    value=settings.gimbal.right_cm,
+                                    placeholder="左右對齊填 0",
+                                    precision=2,
+                                    min_width=160,
+                                )
+                                up = gr.Number(
+                                    label="相對鏡頭的高度偏移 Y（cm，上正下負）",
+                                    value=settings.gimbal.up_cm,
+                                    placeholder="同高填 0",
+                                    precision=2,
+                                    min_width=160,
+                                )
+                                glass = gr.Number(
+                                    label="雲台到玻璃的前後距離 Z（cm）",
+                                    value=settings.gimbal.glass_cm,
+                                    placeholder="量旋轉中心到玻璃的距離，須大於 0",
+                                    precision=2,
+                                    min_width=160,
+                                )
+                            mount_inputs = [right, up, glass]
 
             with gr.Column(scale=2, min_width=420, elem_classes="controls"):
                 target = gr.HTML(
                     f'<div class="readout readout--empty"><p class="readout-title">還沒開始</p>'
                     f"<p>{WAITING_TEXT}</p></div>"
                 )
-                next_fish = build_laser_panel(laser, ui)
+                next_fish, target_color = build_laser_panel(
+                    laser, ui, angle_mode=settings.gimbal is not None
+                )
                 with gr.Row(elem_classes="settings"):
                     confidence = gr.Slider(
                         0.05,
@@ -318,6 +385,7 @@ def build_ui() -> gr.Blocks:
             distance,
             fish_length,
             fov,
+            *mount_inputs,
         ]
 
         def update_settings(*raw):
@@ -389,6 +457,19 @@ def build_ui() -> gr.Blocks:
 
         next_fish.click(
             aim_at_next_fish, [photo_in, *control_inputs], outputs, show_progress="hidden"
+        )
+
+        def aim_at_color(text, image, *raw):
+            try:
+                color = parse_color(text or "")
+            except ValueError as error:
+                raise gr.Error(COLOR_HINT_ZH) from error
+            for analyzer in (camera, video, photo):
+                analyzer.set_target_color(color)
+            return run_photo(image, *raw)
+
+        target_color.change(
+            aim_at_color, [target_color, photo_in, *control_inputs], outputs, show_progress="hidden"
         )
         photo_tab.select(show_photo, [photo_in, *control_inputs], outputs)
         camera_tab.select(leave_photo, None, None, queue=False)

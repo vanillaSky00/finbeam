@@ -12,10 +12,11 @@ from fishvision.app import (
     _model_label,
     build_ui,
 )
-from fishvision.config import DepthMethod, DepthSettings, load_settings
+from fishvision.config import DepthMethod, DepthSettings, GimbalMount, load_settings
 from fishvision.detect_fish import Box, TrackedFish
+from fishvision.fish_position import LocatedFish, Position
 from fishvision.pipeline import Pipeline
-from fishvision.playback import Analyzer
+from fishvision.playback import Analysis, Analyzer
 
 
 def test_web_controls_keep_calibration_precision_and_default_warnings():
@@ -39,6 +40,16 @@ def test_web_controls_keep_calibration_precision_and_default_warnings():
     current = _controls(defaults, label, 0.3, DEPTH_SIZE, 21.24, 6, 66.8)
     pipeline.configure(current)
     assert pipeline.warnings == []
+
+
+def test_invalid_or_cleared_mount_never_reuses_saved_geometry():
+    settings = replace(load_settings(), gimbal=GimbalMount(3, 20))
+    raw = (_model_label(settings.fish.model), 0.3, DEPTH_FIXED, 21.24, 5, 66.8)
+    assert _controls(settings, *raw, 0, 5, 31.5).gimbal == GimbalMount(0, 31.5, 5)
+    assert _controls(settings, *raw, 0, -2, 12.5).gimbal == GimbalMount(0, 12.5, -2)
+    assert _controls(settings, *raw, 0, None, 12.5).gimbal.glass_cm is None
+    for value in (None, -1, 0, float("nan")):
+        assert _controls(settings, *raw, 3, 0, value).gimbal.glass_cm is None
 
 
 def test_confidence_keeps_tracking_but_new_model_resets_selection_and_trails(monkeypatch):
@@ -93,3 +104,12 @@ def test_photo_preview_preserves_colors_and_never_sends_coordinates(monkeypatch)
     assert detector.detect.call_args.args[0][0, 0].tolist() == [10, 60, 140]
     assert annotated[180, 10].tolist() == [140, 60, 10]
     link.send.assert_not_called()
+
+
+def test_readout_names_the_target_color_or_says_no_fish_has_it():
+    blank = np.zeros((4, 4, 3), np.uint8)
+    yellow = LocatedFish(TrackedFish(1, Box(0, 0, 4, 4), 0.9), Position(0, 0, 30), "yellow")
+    _, readout = _display(Analysis(blank, [yellow], yellow, 1, None, color="yellow"))
+    assert "瞄準 #1・黃色" in readout
+    _, readout = _display(Analysis(blank, [yellow], None, None, None, color="blue"))
+    assert "沒有藍色的魚" in readout

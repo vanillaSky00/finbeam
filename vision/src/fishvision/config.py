@@ -1,5 +1,6 @@
 """Load config.yaml into typed settings."""
 
+import math
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -53,6 +54,24 @@ class TankEdges:
 
 
 @dataclass(frozen=True)
+class GimbalMount:
+    """Pivot relative to the lens in X/Y. Both distances to the glass are perpendicular."""
+
+    right_cm: float | None = None
+    glass_cm: float | None = None
+    up_cm: float = 0.0
+
+    def __post_init__(self):
+        for value in (self.right_cm, self.glass_cm, self.up_cm):
+            if value is not None and (type(value) not in (int, float) or not math.isfinite(value)):
+                raise ValueError("gimbal measurements must be finite numbers")
+        if self.up_cm is None:
+            raise ValueError("gimbal.up_cm must be a number, use 0 for equal heights")
+        if self.glass_cm is not None and self.glass_cm <= 0:
+            raise ValueError("gimbal.glass_cm must be positive")
+
+
+@dataclass(frozen=True)
 class Settings:
     camera: CameraSettings
     fish: FishSettings
@@ -60,6 +79,7 @@ class Settings:
     view: ViewSettings
     tank: TankEdges = TankEdges()
     baud: int = 1200
+    gimbal: GimbalMount | None = None
 
 
 def load_settings(path: Path = CONFIG_PATH) -> Settings:
@@ -72,6 +92,7 @@ def load_settings(path: Path = CONFIG_PATH) -> Settings:
         view=ViewSettings(trail_frames=int(raw["view"]["trail_frames"])),
         tank=_tank_edges(raw.get("tank")),
         baud=int((raw.get("serial") or {}).get("baud", 1200)),
+        gimbal=GimbalMount(**raw["gimbal"]) if raw.get("gimbal") is not None else None,
     )
 
 

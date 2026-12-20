@@ -79,7 +79,7 @@ class FishDetector:
         self.reset_tracking()
         return self.track(frame)
 
-    def track(self, frame: np.ndarray) -> list[TrackedFish]:
+    def track(self, frame: np.ndarray, *, include_new: bool = False) -> list[TrackedFish]:
         """Find fish in consecutive OpenCV frames, retaining IDs across calls."""
         if self._settings.swap_red_blue:
             frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -93,6 +93,9 @@ class FishDetector:
             verbose=False,
         )[0]
         tracks = self._tracker.update(result.boxes.cpu().numpy(), frame)
+        if include_new:
+            # The live preview can show new detections before ByteTrack confirms their IDs.
+            tracks = np.asarray([t.result for t in self._tracker.tracked_stracks], dtype=np.float32)
         tracks = self._stationary.visible(tracks, frame)
         tracks = self._smoother.apply(tracks)
         return [
