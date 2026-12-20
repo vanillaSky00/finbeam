@@ -2,6 +2,8 @@
 
 Finbeam keeps a laser on a chosen aquarium fish. A camera tracks the fish with YOLO, and a PIC18F4520 points a two-axis laser gimbal at the fish you pick by color or ID.
 
+We started finbeam to simulate killing fish parasites with a laser, the way [Stingray's underwater lasers](https://www.tomshardware.com/tech-industry/drones/3-500-ai-laser-robots-patrol-norwegian-salmon-farms-killing-sea-lice-parasites-get-zapped-by-high-tech-alternative-to-harsh-chemical-baths) kill sea lice on salmon farms. Parasite detection is still planned, so for now the laser follows the fish you choose.
+
 https://github.com/user-attachments/assets/0c5cfe68-fff3-4bf6-829a-7ccc2912ef28
 
 ## Quick start
@@ -21,14 +23,11 @@ cd tools/laser-follow
 ../../vision/.venv/bin/python track.py --skip-boundary
 ```
 
-
 Leave out `--skip-boundary` after moving the camera or the mount, so the startup check measures where the laser reaches. The [laser-follow guide](tools/laser-follow/README.md) explains the check and the keys.
 
 ![Sketch of the laser-follow window](docs/assets/images/laser-follow-ui.png)
 
 Each box shows a fish's track ID and color. The yellow circle marks the laser dot, and clicking a fish locks the laser onto it.
-
-<!-- DEMO_VIDEO_URL -->
 
 ## Architecture
 
