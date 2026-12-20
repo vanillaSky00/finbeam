@@ -2,7 +2,7 @@
 
 Finbeam keeps a laser on a chosen aquarium fish. A camera tracks the fish with YOLO, and a PIC18F4520 points a two-axis laser gimbal at the fish you pick by color or ID.
 
-https://github.com/user-attachments/assets/d410d3c0-eb0b-4314-8872-6430f84d9b89
+https://github.com/user-attachments/assets/0c5cfe68-fff3-4bf6-829a-7ccc2912ef28
 
 ## Quick start
 
