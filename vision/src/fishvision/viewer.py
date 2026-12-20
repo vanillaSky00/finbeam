@@ -58,23 +58,15 @@ class Viewer:
         self._warnings = warnings
         self.show_positions = False
 
-    def render(
-        self,
-        frame: np.ndarray,
-        located: list[LocatedFish],
-        fps: float,
-        footer_hint: str = KEY_HINT,
-        highlight: str | None = None,
-    ) -> np.ndarray:
-        """Return a copy of the frame with everything drawn on it. Boxes of the highlight
-        color stand out and the others step back."""
+    def render(self, frame: np.ndarray, located: list[LocatedFish], fps: float) -> np.ndarray:
+        """Return a copy of the frame with everything drawn on it."""
         canvas = frame.copy()
         self._trails.update(located)
         for item in located:
             self._draw_trail(canvas, item.fish.track_id)
-            _draw_fish(canvas, item, self.show_positions, highlight)
+            _draw_fish(canvas, item, self.show_positions)
         _draw_lines(canvas, self._warnings, WARNING_COLOR)
-        _draw_footer(canvas, f"{fps:4.1f} FPS   fish {len(located)}   {footer_hint}")
+        _draw_footer(canvas, f"{fps:4.1f} FPS   fish {len(located)}   {KEY_HINT}")
         return canvas
 
     def _draw_trail(self, canvas: np.ndarray, track_id: int) -> None:
@@ -83,19 +75,16 @@ class Viewer:
             cv2.polylines(canvas, [np.array(points, np.int32)], False, TRAIL_COLOR, 2, cv2.LINE_AA)
 
 
-def _draw_fish(
-    canvas: np.ndarray, item: LocatedFish, show_positions: bool, highlight: str | None = None
-) -> None:
+def _draw_fish(canvas: np.ndarray, item: LocatedFish, show_positions: bool) -> None:
     box, position = item.fish.box, item.position
     color = FISH_COLORS.get(item.color, BOX_COLOR)
-    thickness = 2 if highlight is None else 3 if item.color == highlight else 1
     top_left = (int(box.left), int(box.top))
-    cv2.rectangle(canvas, top_left, (int(box.right), int(box.bottom)), color, thickness)
+    cv2.rectangle(canvas, top_left, (int(box.right), int(box.bottom)), color, 2)
     x, y = box.center
     cv2.drawMarker(canvas, (round(x), round(y)), color, cv2.MARKER_CROSS, 11, 2)
     label = f"#{item.fish.track_id}"
     if item.color is not None:
-        label += f" {item.color[0].upper()}"  # the key that picks this color
+        label += f" {item.color[0].upper()}"  # Y, G, B or R
     if show_positions:
         label += f" ({x:.0f}, {y:.0f}) px"
         label += f"  x {position.x_cm:.1f}  y {position.y_cm:.1f}  z {position.z_cm:.2f} cm"

@@ -1,7 +1,6 @@
 """Name each fish's color, so the laser can aim at one color of fish.
 
-The tank holds GloFish tetras in four colors, each picked with one key:
-y yellow, g green, b blue, r red. Yellow, green and red fish are vivid, so their hue
+The tank holds GloFish tetras in four colors: yellow, green, blue and red. Yellow, green and red fish are vivid, so their hue
 decides. The blue fish is pale lavender, so it is found by a bluish hue at low saturation.
 Thresholds measured with the iPhone camera at the bench on 2026-12-17.
 """
@@ -13,8 +12,6 @@ import numpy as np
 
 from fishvision.detect_fish import Box
 
-COLOR_KEYS = {"y": "yellow", "g": "green", "b": "blue", "r": "red"}
-
 BOX_MARGIN = 0.2  # look at the middle of the box: its edges are water or other fish
 MIN_VALUE = 70  # darker pixels have no reliable hue
 VIVID_SATURATION = 90
@@ -25,17 +22,6 @@ BLUE_HUE_FROM, BLUE_HUE_TO = 100, 160
 PALE_SATURATION = 30  # the blue fish measured 40-47; the water stays below 30 there
 MIN_SHARE = 0.2  # of the middle of the box
 VOTE_FRAMES = 30  # about 4 s at 8 FPS
-
-
-def parse_color(text: str) -> str | None:
-    """"b", "B" or "blue" -> "blue". Empty text means any fish: None."""
-    text = text.strip().lower()
-    if not text:
-        return None
-    color = COLOR_KEYS.get(text[0])
-    if color is None or not color.startswith(text):
-        raise ValueError(f"unknown fish color {text!r}: use y, g, b or r")
-    return color
 
 
 def classify(frame: np.ndarray, box: Box) -> str | None:

@@ -1,33 +1,43 @@
 # finbeam
 
-Finbeam tracks aquarium fish from a laptop camera, video or photo. The web panel shows fish IDs, movement trails and coordinates, lets you select a fish, and provides UART output for a PIC18F4520.
+Finbeam keeps a laser on a chosen aquarium fish. A camera tracks the fish with YOLO, and a PIC18F4520 points a two-axis laser gimbal at the fish you pick by color or ID.
 
 ## Quick start
 
-Install [uv](https://docs.astral.sh/uv/), then run from the repository root.
+Install [uv](https://docs.astral.sh/uv/). From the repository root, watch the tracking in a window.
 
 ```sh
 cd vision
 uv sync
-uv run fish-ui
+uv run fish-detect
 ```
 
-Open [localhost:7860](http://127.0.0.1:7860) if the browser does not open automatically. Choose a camera, video or photo in the panel.
+To aim the laser, connect the iPhone camera and the PIC gimbal, then run from the repository root:
 
-![Fish tracking web panel playing an aquarium video with simulated UART replies](docs/assets/images/fish-ui.png)
+```sh
+cd tools/laser-follow
+../../vision/.venv/bin/python track.py --skip-boundary
+```
 
-The screenshot shows the original simulator. See the [motor test guide](vision/README.md#motor-setup) for the current angle controls and measurements.
+Leave out `--skip-boundary` after moving the camera or the mount, so the startup check measures where the laser reaches. The [laser-follow guide](tools/laser-follow/README.md) explains the check and the keys.
+
+![Sketch of the laser-follow window](docs/assets/images/laser-follow-ui.png)
+
+Each box shows a fish's track ID and color. The yellow circle marks the laser dot, and clicking a fish locks the laser onto it.
+
+<!-- DEMO_VIDEO_URL -->
 
 ## Architecture
 
 ![Finbeam fish detection and tracking pipeline](docs/assets/svg/fish-pipeline.svg)
 
-The dotted path shows planned parasite detection and hardware integration. The Python UART link currently supports software simulation. Physical PIC18F4520 communication still needs testing.
+The dotted path shows planned parasite detection. [laser-follow](tools/laser-follow/README.md) already sends laser angles to the PIC18F4520 over UART.
 
 ## Documentation
 
-- [Vision guide](vision/README.md) covers the web panel, camera permissions, CLI controls and settings.
+- [Vision guide](vision/README.md) covers camera permissions, the CLI viewer, the angle preview and settings.
+- [laser-follow guide](tools/laser-follow/README.md) covers the terminal tool that aims the laser, its startup check and its keys.
+- [Firmware guide](firmware/README.md) covers the PIC18F4520 build, wiring and UART protocol.
 - [Calibration guide](vision/src/fishvision/calibration/README.md) explains ruler measurements and coordinate validation.
-- [Testing without a tank](vision/docs/testing-without-a-tank.md) covers photos, video playback and simulated replies.
 - [Live tracking report](vision/docs/tracking-test.md) records the 30-second test with real fish.
-- [Architecture notes](docs/architecture.md) describe the shared pipeline, coordinate model and UART protocol.
+- [Architecture notes](docs/architecture.md) describe the pipeline, coordinate model and UART protocol.

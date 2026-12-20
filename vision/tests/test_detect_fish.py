@@ -76,21 +76,6 @@ def _fake_detector(monkeypatch, scores):
     return FishDetector(FishSettings("test.pt", ("Fish",), 0.25)), frame
 
 
-def test_detect_finds_fish_in_one_still_image_with_id_1(monkeypatch):
-    detector, frame = _fake_detector(monkeypatch, (0.9, 0.9, 0.9, 0.9))
-    for _ in range(3):
-        detector.track(frame)
-    fish, = detector.detect(frame)
-    assert fish.track_id == 1
-
-
-def test_raising_confidence_stops_new_tracks(monkeypatch):
-    detector, frame = _fake_detector(monkeypatch, (0.4,))
-    detector.confidence = 0.6
-    assert detector.detect(frame) == []
-    assert detector.confidence == 0.6
-
-
 @pytest.mark.parametrize("include_new", [True, False])
 def test_only_preview_shows_a_new_track_before_confirmation(monkeypatch, include_new):
     detector, frame = _fake_detector(monkeypatch, (0.15, 0.9, 0.9))

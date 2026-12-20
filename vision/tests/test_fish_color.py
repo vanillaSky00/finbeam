@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from fishvision.detect_fish import Box
-from fishvision.fish_color import ColorVotes, classify, parse_color
+from fishvision.fish_color import ColorVotes, classify
 
 BOX = Box(10, 10, 90, 90)
 
@@ -36,21 +36,6 @@ def test_fish_covering_most_of_a_shared_box_wins():
 
 def test_box_outside_the_frame_has_no_color():
     assert classify(patch(26, 200), Box(200, 200, 260, 260)) is None
-
-
-@pytest.mark.parametrize("text", ["b", "B", " blue ", "Bl"])
-def test_key_or_color_name_picks_the_color(text):
-    assert parse_color(text) == "blue"
-
-
-def test_empty_text_means_any_fish():
-    assert parse_color("  ") is None
-
-
-@pytest.mark.parametrize("text", ["x", "brown", "藍"])
-def test_unknown_colors_are_refused(text):
-    with pytest.raises(ValueError):
-        parse_color(text)
 
 
 def test_votes_keep_a_fish_color_through_a_few_odd_frames():
