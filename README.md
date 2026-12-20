@@ -2,6 +2,8 @@
 
 Finbeam keeps a laser on a chosen aquarium fish. A camera tracks the fish with YOLO, and a PIC18F4520 points a two-axis laser gimbal at the fish you pick by color or ID.
 
+https://github.com/user-attachments/assets/d410d3c0-eb0b-4314-8872-6430f84d9b89
+
 ## Quick start
 
 Install [uv](https://docs.astral.sh/uv/). From the repository root, watch the tracking in a window.
@@ -18,6 +20,7 @@ To aim the laser, connect the iPhone camera and the PIC gimbal, then run from th
 cd tools/laser-follow
 ../../vision/.venv/bin/python track.py --skip-boundary
 ```
+
 
 Leave out `--skip-boundary` after moving the camera or the mount, so the startup check measures where the laser reaches. The [laser-follow guide](tools/laser-follow/README.md) explains the check and the keys.
 
