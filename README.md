@@ -21,6 +21,10 @@ cd tools/laser-follow
 
 Leave out `--skip-boundary` after moving the camera or the mount, so the startup check measures where the laser reaches. The [laser-follow guide](tools/laser-follow/README.md) explains the check and the keys.
 
+![Sketch of the laser-follow window](docs/assets/images/laser-follow-ui.png)
+
+Each box shows a fish's track ID and color. The yellow circle marks the laser dot, and clicking a fish locks the laser onto it.
+
 <!-- DEMO_VIDEO_URL -->
 
 ## Architecture
