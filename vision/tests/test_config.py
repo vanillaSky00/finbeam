@@ -7,7 +7,6 @@ from fishvision.config import (
     DepthMethod,
     DepthSettings,
     GimbalMount,
-    TankEdges,
     load_settings,
 )
 
@@ -58,20 +57,6 @@ def test_apparent_size_without_fish_length_is_rejected(tmp_path):
 def test_unknown_depth_method_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="use one of"):
         load_settings(write_config(tmp_path, "depth: {method: sonar}\n"))
-
-
-def test_tank_edges_and_baud_are_read_with_defaults(tmp_path):
-    raw = "tank: {left: 0.1, right: 0.9}\nserial: {baud: 9600}\n"
-    settings = load_settings(write_config(tmp_path, raw))
-    assert settings.tank == TankEdges(left=0.1, top=0, right=0.9, bottom=1)
-    assert settings.baud == 9600
-    defaults = load_settings(write_config(tmp_path, "serial: {}\n"))
-    assert (defaults.tank, defaults.baud) == (TankEdges(), 1200)
-
-
-def test_crossed_tank_edges_are_rejected(tmp_path):
-    with pytest.raises(ValueError, match="left < right"):
-        load_settings(write_config(tmp_path, "tank: {left: 0.9, right: 0.1}\n"))
 
 
 def test_legacy_output_and_mount_defaults(tmp_path):

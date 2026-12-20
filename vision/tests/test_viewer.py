@@ -33,15 +33,13 @@ def test_trail_is_dropped_when_fish_leaves_view():
     assert trails.points(1) == []
 
 
-def test_box_takes_its_fish_color_and_the_chosen_color_stands_out():
+def test_box_takes_its_fish_color():
     frame = np.zeros((120, 160, 3), np.uint8)
     blue = LocatedFish(TrackedFish(1, Box(20, 40, 60, 80), 0.9), ORIGIN, "blue")
     red = LocatedFish(TrackedFish(2, Box(100, 40, 140, 80), 0.9), ORIGIN, "red")
-    canvas = Viewer(trail_frames=5, warnings=[]).render(frame, [blue, red], 9.5, highlight="blue")
+    canvas = Viewer(trail_frames=5, warnings=[]).render(frame, [blue, red], 9.5)
     assert tuple(canvas[60, 20]) == FISH_COLORS["blue"]
-    assert tuple(canvas[60, 21]) == FISH_COLORS["blue"]  # chosen color: thick line
     assert tuple(canvas[60, 100]) == FISH_COLORS["red"]
-    assert not canvas[60, 101].any()  # other colors: thin line
 
 
 def test_render_leaves_input_frame_untouched():

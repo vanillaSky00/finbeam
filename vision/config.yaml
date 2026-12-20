@@ -1,4 +1,4 @@
-# Persistent settings for fish-ui and fish-detect.
+# Settings for fish-detect and fish-calibrate. tools/laser-follow reads the fish section.
 
 camera:
   source: 0                    # 0 = built-in Mac camera, 1 = USB camera, or a video file path
@@ -25,16 +25,9 @@ depth: {method: fixed, distance_cm: 26}  # iPhone lens to the front glass (bench
 view:
   trail_frames: 30             # how many past positions each fish's trail shows
 
-# Edges of the tank's front glass in the picture, as fractions of its width and height.
-# Automatic output only includes points inside this rectangle. Default = full frame.
-tank: {left: 0, top: 0, right: 1, bottom: 1}
-
 parasite: {}
-serial: {baud: 1200}           # must match the firmware
 
-# Signed pan,tilt in degrees for firmware/gimbal/example/main.c.
-# Blank measurements disable automatic angles until entered in the web panel.
-# Remove this section to use the earlier normalized X,Y protocol.
+# Laser pivot position for fish-calibrate's pan and tilt preview, in cm.
 gimbal:
   right_cm: 0    # Laser, iPhone and tank stand in one line.
   up_cm: 12      # Laser pivot is 12 cm above the iPhone lens.

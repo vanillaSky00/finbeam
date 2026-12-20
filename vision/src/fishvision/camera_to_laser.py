@@ -26,13 +26,13 @@ class Angles:
 def projection_error(settings: Settings) -> str:
     mount = settings.gimbal
     if mount is None or mount.right_cm is None or mount.glass_cm is None:
-        return "請在「雲台位置」填入水平偏移 X、高度偏移 Y 和到玻璃的距離 Z（須大於 0）。"
+        return "set gimbal right_cm, up_cm and glass_cm (above 0) in config.yaml"
     if not settings.depth or settings.depth.method is not DepthMethod.FIXED:
-        return "雲台需要固定參考平面，請在「距離設定」選固定距離。"
+        return "the gimbal needs depth: {method: fixed} in config.yaml"
     distance = settings.depth.distance_cm
     fov = settings.camera.horizontal_fov_deg
     if not distance or not math.isfinite(distance) or distance <= 0 or not fov or not 0 < fov < 180:
-        return "請先校正鏡頭視角與鏡頭到玻璃的距離。"
+        return "calibrate camera.horizontal_fov_deg and depth.distance_cm first"
     return ""
 
 
