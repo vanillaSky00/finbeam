@@ -2,6 +2,8 @@
 
 Finbeam keeps a laser on a chosen aquarium fish. A camera tracks the fish with YOLO, and a PIC18F4520 points a two-axis laser gimbal at the fish you pick by color or ID.
 
+We started finbeam to simulate killing fish parasites with a laser, the way Stingray's underwater lasers kill sea lice on salmon farms. Parasite detection is still planned, so for now the laser follows the fish you choose.
+
 ## Quick start
 
 Install [uv](https://docs.astral.sh/uv/). From the repository root, watch the tracking in a window.
